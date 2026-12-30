@@ -1,0 +1,292 @@
+@page "/pouch-potato"
+@layout BaseMudBlazorLayout
+@attribute [Authorize(Policy = "Administrator")]
+@implements IDisposable
+@inject PouchService Pouch
+
+<PageTitle>Pouch Potato</PageTitle>
+
+<style>
+    .pp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 14px; align-items: start; }
+    .pp-card { padding: 0; overflow: hidden; }
+    .pp-card-changed { border-color: #38bdf8; }
+    .pp-card-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid #26262c; }
+    .pp-card-text { flex: 1 1 auto; min-width: 0; }
+    .pp-row { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 16px; align-items: center; min-height: 48px; padding: 0 18px; border-bottom: 1px solid #1c1c21; }
+    .pp-row:last-child { border-bottom: 0; }
+    .pp-when { margin: 0; padding: 11px 18px; border-bottom: 1px solid #1c1c21; background: #0e0e12; color: #86efac; font-size: 14px; font-weight: 800; }
+    .pp-when-restart { color: #fde68a; }
+    .pp-label { font-size: 13px; font-weight: 600; }
+    .pp-note { display: block; color: #a1a1aa; font-size: 12px; font-weight: 400; }
+    .pp-off .pp-row { opacity: 0.55; }
+    .pp-row .sic-input { width: 100%; color-scheme: dark; }
+    .pp-row .sic-switch { justify-self: end; }
+    .pp-row select.sic-input { cursor: pointer; }
+    .pp-row .sic-input:disabled { color: #6b6b73; cursor: default; }
+    .pp-size { display: flex; align-items: center; gap: 8px; color: #a1a1aa; }
+    .pp-colour { display: flex; align-items: center; gap: 10px; }
+    .pp-swatch { flex: 0 0 22px; height: 22px; border: 1px solid #52525b; border-radius: 5px; }
+    .pp-row .sic-input.pp-wrong { border-color: #ef4444; }
+    .pp-problem { margin: 0; padding: 10px 18px; color: #fca5a5; font-size: 12px; }
+    .pp-warning { margin: 0; padding: 10px 18px; color: #fde68a; font-size: 12px; }
+    .pp-bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 48px; border-top: 1px solid #26262c; background: #0e0e12; }
+    .pp-bar-text { flex: 1 1 260px; font-size: 13px; }
+    .pp-good { color: #86efac; }
+    .pp-bad { color: #fca5a5; }
+    @@media (max-width: 520px) { .pp-cards { grid-template-columns: minmax(0, 1fr); } .pp-row { grid-template-columns: minmax(0, 1fr) 150px; } }
+</style>
+
+<div class="sic-page">
+    <main class="sic-main">
+        <header class="sic-header">
+            <div class="sic-header-text">
+                <h1 class="sic-h1">Pouch Potato</h1>
+                <p class="sic-lead">
+                    Choose which pouches are sold, who sells them and for how much. You never need to restart the server.
+                    The headings on each pouch say what to do to see a change.
+                </p>
+            </div>
+            <button type="button" class="sic-btn" disabled="@IsDefault" @onclick="ResetToDefaults">Reset to defaults</button>
+        </header>
+
+        <div class="pp-cards">
+            @foreach (var pouch in Pouches.All)
+            {
+                var form = _forms[pouch.Key];
+                var saved = _saved[pouch.Key];
+                var id = "pp-" + pouch.Key;
+                <section @key="pouch.Key" class="@CardClass(form, saved)" aria-labelledby="@id">
+                    <div class="pp-card-head">
+                        <div class="pp-card-text">
+                            <h2 class="sic-h2" id="@id">@pouch.Title</h2>
+                            <span class="pp-note">Holds @pouch.Holds</span>
+                        </div>
+                        <button type="button" role="switch" class="sic-switch" aria-checked="@OnOff(form.Enabled)" aria-label="@($"Sell {pouch.Title}")"
+                                @onclick="() => Change(() => form.Enabled = !form.Enabled)">
+                            @(form.Enabled ? "For sale" : "Not for sale")
+                            <span class="sic-switch-track"></span>
+                        </button>
+                    </div>
+
+                    <h3 class="pp-when">Reopen the trader to see changes</h3>
+
+                    <div class="pp-row">
+                        <span class="pp-label">Only one variation<span class="pp-note">Sell one texture instead of all of them</span></span>
+                        <button type="button" role="switch" class="sic-switch" aria-checked="@OnOff(form.OnlyOneVariation)" aria-label="@($"{pouch.Title}: only one variation")"
+                                @onclick="() => Change(() => form.OnlyOneVariation = !form.OnlyOneVariation)">
+                            @(form.OnlyOneVariation ? "On" : "Off")
+                            <span class="sic-switch-track"></span>
+                        </button>
+                    </div>
+
+                    <div class="pp-row">
+                        <label class="pp-label" for="@(id + "-variation")">Variation</label>
+                        <select id="@(id + "-variation")" class="sic-input" disabled="@(!form.OnlyOneVariation)" value="@form.Variation"
+                                @onchange="e => Change(() => form.Variation = Text(e))">
+                            @foreach (var name in pouch.Variations)
+                            {
+                                <option value="@name">@name</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="pp-row">
+                        <label class="pp-label" for="@(id + "-price")">Price<span class="pp-note">@PriceText(form)</span></label>
+                        <input id="@(id + "-price")" type="number" min="1" max="@Pouches.MaxPrice" class="@InputClass(form.Price, Pouches.MaxPrice)"
+                               value="@form.Price" @oninput="e => Change(() => form.Price = Text(e))" />
+                    </div>
+
+                    <div class="pp-row">
+                        <label class="pp-label" for="@(id + "-trader")">Trader</label>
+                        <select id="@(id + "-trader")" class="sic-input" value="@form.Trader" @onchange="e => Change(() => form.Trader = Text(e))">
+                            @foreach (var name in Pouches.Traders)
+                            {
+                                <option value="@name">@name</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="pp-row">
+                        <label class="pp-label" for="@(id + "-loyalty")">Loyalty level<span class="pp-note">Needed to buy them</span></label>
+                        <select id="@(id + "-loyalty")" class="sic-input" value="@form.LoyaltyLevel" @onchange="e => Change(() => form.LoyaltyLevel = Text(e))">
+                            @foreach (var level in Pouches.LoyaltyLevels)
+                            {
+                                <option value="@level">Level @level</option>
+                            }
+                        </select>
+                    </div>
+
+                    <h3 class="pp-when pp-when-restart">Restart the game to see changes</h3>
+
+                    <div class="pp-row">
+                        <span class="pp-label">Fits in special slots<span class="pp-note">Kept when you die</span></span>
+                        <button type="button" role="switch" class="sic-switch" aria-checked="@OnOff(form.SpecialSlot)" aria-label="@($"{pouch.Title}: fits in special slots")"
+                                @onclick="() => Change(() => form.SpecialSlot = !form.SpecialSlot)">
+                            @(form.SpecialSlot ? "On" : "Off")
+                            <span class="sic-switch-track"></span>
+                        </button>
+                    </div>
+
+                    <div class="pp-row">
+                        <span class="pp-label">Size<span class="pp-note">@SlotsText(form)</span></span>
+                        <span class="pp-size">
+                            <input type="number" min="1" max="@Pouches.MaxWidth" class="@InputClass(form.Width, Pouches.MaxWidth)" aria-label="@($"{pouch.Title}: width")"
+                                   value="@form.Width" @oninput="e => Change(() => form.Width = Text(e))" />
+                            x
+                            <input type="number" min="1" max="@Pouches.MaxHeight" class="@InputClass(form.Height, Pouches.MaxHeight)" aria-label="@($"{pouch.Title}: height")"
+                                   value="@form.Height" @oninput="e => Change(() => form.Height = Text(e))" />
+                        </span>
+                    </div>
+
+                    <div class="pp-row">
+                        <label class="pp-label" for="@(id + "-colour")">Background colour</label>
+                        <span class="pp-colour">
+                            <span class="pp-swatch" style="background: @Swatch(form.Colour)" aria-hidden="true"></span>
+                            <select id="@(id + "-colour")" class="sic-input" value="@form.Colour" @onchange="e => Change(() => form.Colour = Text(e))">
+                                @foreach (var name in Pouches.ColourNames)
+                                {
+                                    <option value="@name">@name</option>
+                                }
+                            </select>
+                        </span>
+                    </div>
+
+                    @if (form.Problem is { } problem)
+                    {
+                        <p class="pp-problem" role="alert">@problem</p>
+                    }
+                    else if (saved.SpecialSlot && !form.SpecialSlot)
+                    {
+                        <p class="pp-warning">Take these pouches out of your special slots before you save.</p>
+                    }
+
+                    @if (form.IsSmallerThan(saved))
+                    {
+                        <p class="pp-warning">Empty these pouches before you save. Things that no longer fit could cause problems.</p>
+                    }
+                </section>
+            }
+        </div>
+    </main>
+
+    <footer class="pp-bar">
+        <span class="@($"pp-bar-text {_messageClass}")" role="status">@BarText</span>
+        <button type="button" class="sic-btn" disabled="@(!IsChanged)" @onclick="Discard">Discard</button>
+        <button type="button" class="sic-btn sic-btn-primary" disabled="@(!IsChanged || HasProblem)" @onclick="Save">Save</button>
+    </footer>
+</div>
+
+@code {
+    private Dictionary<string, PouchForm> _forms = new();
+    private IReadOnlyDictionary<string, PouchSettings> _saved = SettingsFile.Defaults();
+    private string? _message;
+    private string _messageClass = "sic-muted";
+
+    private bool IsChanged => Pouches.All.Any(p => !_forms[p.Key].Matches(_saved[p.Key]));
+
+    private bool HasProblem => _forms.Values.Any(f => f.Problem is not null);
+
+    private bool IsDefault => Pouches.All.All(p => _forms[p.Key].Matches(p.Default));
+
+    private string BarText =>
+        HasProblem ? "Fix the boxes marked in red to save."
+        : IsChanged ? "You have changes that are not saved."
+        : _message ?? "Everything is saved.";
+
+    protected override void OnInitialized()
+    {
+        _saved = Pouch.Settings;
+        _forms = Pouches.All.ToDictionary(p => p.Key, p => new PouchForm(_saved[p.Key]));
+        Pouch.Changed += OnChangedElsewhere;
+    }
+
+    public void Dispose() => Pouch.Changed -= OnChangedElsewhere;
+
+    // Saved from F12, Configs or another tab. Boxes that were not touched here follow along.
+    private void OnChangedElsewhere() => _ = InvokeAsync(() =>
+    {
+        var now = Pouch.Settings;
+        foreach (var (key, form) in _forms)
+        {
+            form.Follow(_saved[key], now[key]);
+        }
+
+        _saved = now;
+        StateHasChanged();
+    });
+
+    private void Change(Action change)
+    {
+        change();
+        (_message, _messageClass) = (null, "sic-muted");
+    }
+
+    private void Discard() => Change(() =>
+    {
+        foreach (var (key, form) in _forms)
+        {
+            form.Set(_saved[key]);
+        }
+    });
+
+    private void ResetToDefaults() => Change(() =>
+    {
+        foreach (var pouch in Pouches.All)
+        {
+            _forms[pouch.Key].Set(pouch.Default);
+        }
+    });
+
+    private void Save()
+    {
+        var before = _saved;
+        var settings = _forms.ToDictionary(f => f.Key, f => f.Value.ToSettings());
+        try
+        {
+            Pouch.Save(settings);
+        }
+        catch (Exception e)
+        {
+            (_message, _messageClass) = ($"Could not save: {e.Message}", "pp-bad");
+            return;
+        }
+
+        _saved = settings;
+        var needsGameRestart = settings.Any(s => (s.Value.Width, s.Value.Height, s.Value.Colour, s.Value.SpecialSlot)
+            != (before[s.Key].Width, before[s.Key].Height, before[s.Key].Colour, before[s.Key].SpecialSlot));
+        _message = needsGameRestart
+            ? "Saved. Restart the game for the size, colour and special slots. For anything else, reopen the trader."
+            : "Saved. Reopen the trader to see it.";
+        _messageClass = "pp-good";
+    }
+
+    private static string Text(ChangeEventArgs e) => e.Value?.ToString() ?? "";
+
+    private static string OnOff(bool on) => on ? "true" : "false";
+
+    private static string CardClass(PouchForm form, PouchSettings saved) =>
+        "sic-card pp-card" + (form.Matches(saved) ? "" : " pp-card-changed") + (form.Enabled ? "" : " pp-off");
+
+    private static string InputClass(string text, int max) => PouchForm.Number(text, max) is null ? "sic-input pp-wrong" : "sic-input";
+
+    private static string SlotsText(PouchForm form) =>
+        PouchForm.Number(form.Width, Pouches.MaxWidth) * PouchForm.Number(form.Height, Pouches.MaxHeight) is { } slots
+            ? $"{slots} slot{(slots == 1 ? "" : "s")}, width x height"
+            : "width x height";
+
+    private static string PriceText(PouchForm form) =>
+        PouchForm.Number(form.Price, Pouches.MaxPrice) is { } price ? $"{price.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} roubles" : "in roubles";
+
+    // Brighter than the real tiles, which are too dark to tell apart at this size.
+    private static string Swatch(string colour) => colour switch
+    {
+        "Blue" => "#2f6f8f",
+        "Red" => "#a33a2a",
+        "Orange" => "#a85a1c",
+        "Olive" => "#7d7b32",
+        "Green" => "#3f7a1c",
+        "Violet" => "#7d468c",
+        "Black" => "#000",
+        _ => "#3a3a3f",
+    };
+}

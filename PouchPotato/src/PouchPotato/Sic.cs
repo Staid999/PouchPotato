@@ -1,0 +1,203 @@
+using System.Text.Json.Serialization;
+using PouchPotato.Shared;
+using SPTarkov.DI.Annotations;
+using SPTarkov.Server.Web.Models.Configs;
+using SPTarkov.Server.Web.Services;
+
+namespace PouchPotato;
+
+/// <summary>Puts the settings in SPT's Server Information Center: Configs, Mods, Pouch Potato.</summary>
+[Injectable(InjectionType.Singleton)]
+public sealed class SicSettings(PouchService pouches) : IConfigEditorConfigProvider
+{
+    // SIC reads this object again after applying a change, so it has to stay the same one.
+    private readonly SicPage _page = new();
+
+    public IEnumerable<ConfigEditorConfigRegistration> GetConfigs()
+    {
+        _page.Fill(pouches.Settings);
+        yield return new ConfigEditorConfigRegistration
+        {
+            Id = "com.sptpouches.pouchpotato",
+            DisplayName = "Pouch Potato",
+            RuntimeConfig = _page,
+            RuntimeType = typeof(SicPage),
+            FilePath = pouches.ConfigFile,
+            FileName = "config.json",
+            LoadFromDiskAsync = _ => ValueTask.FromResult<object?>(new SicPage().Fill(pouches.SavedSettings())),
+            SaveToDiskAsync = (edited, _) =>
+            {
+                pouches.Save(((SicPage)edited).ToSettings(pouches.Settings));
+                _page.Fill(pouches.Settings);
+                return ValueTask.CompletedTask;
+            },
+            ApplyToRuntimeAsync = (edited, _) =>
+            {
+                pouches.Apply(((SicPage)edited).ToSettings(pouches.Settings));
+                _page.Fill(pouches.Settings);
+                return ValueTask.CompletedTask;
+            },
+        };
+    }
+}
+
+/// <summary>
+/// The page as SIC draws it: a section for each pouch, switches for bools and text boxes for the rest. It has no
+/// drop-downs, so the choices are listed under the box. Those lists are only there to be read.
+/// </summary>
+public sealed class SicPage
+{
+    [JsonPropertyName("magazines")]
+    public SicPouch? Magazines { get; set; }
+
+    [JsonPropertyName("grenades")]
+    public SicPouch? Grenades { get; set; }
+
+    [JsonPropertyName("ballisticPlates")]
+    public SicPouch? Plates { get; set; }
+
+    [JsonPropertyName("ammo")]
+    public SicPouch? Ammo { get; set; }
+
+    [JsonPropertyName("attachments")]
+    public SicPouch? Attachments { get; set; }
+
+    [JsonPropertyName("meds")]
+    public SicPouch? Meds { get; set; }
+
+    [JsonPropertyName("snacks")]
+    public SicPouch? Snacks { get; set; }
+
+    private SicPouch? Section(string key) => key switch
+    {
+        "magazines" => Magazines ??= new SicPouch(),
+        "grenades" => Grenades ??= new SicPouch(),
+        "plates" => Plates ??= new SicPouch(),
+        "ammo" => Ammo ??= new SicPouch(),
+        "attachments" => Attachments ??= new SicPouch(),
+        "meds" => Meds ??= new SicPouch(),
+        "snacks" => Snacks ??= new SicPouch(),
+        _ => throw new InvalidOperationException($"No SIC section for {key}."),
+    };
+
+    public SicPage Fill(IReadOnlyDictionary<string, PouchSettings> settings)
+    {
+        foreach (var pouch in Pouches.All)
+        {
+            var s = settings[pouch.Key];
+            var section = Section(pouch.Key)!;
+            section.Enabled = s.Enabled;
+            section.OnlyOneVariation = s.OnlyOneVariation;
+            section.Variation = s.Variation;
+            section.Variations = [.. pouch.Variations];
+            section.Width = s.Width;
+            section.Height = s.Height;
+            section.Price = s.Price;
+            section.Trader = s.Trader;
+            section.Traders = [.. Pouches.Traders];
+            section.LoyaltyLevel = s.LoyaltyLevel;
+            section.Colour = s.Colour;
+            section.Colours = [.. Pouches.ColourNames];
+            section.SpecialSlot = s.SpecialSlot;
+        }
+
+        return this;
+    }
+
+    /// <summary>Throws with a message for the player if something was typed that can't be used. SIC shows it.</summary>
+    public Dictionary<string, PouchSettings> ToSettings(IReadOnlyDictionary<string, PouchSettings> current)
+    {
+        var problems = new List<string>();
+        var result = new Dictionary<string, PouchSettings>();
+        foreach (var pouch in Pouches.All)
+        {
+            var now = current[pouch.Key];
+            var s = Section(pouch.Key)!;
+            result[pouch.Key] = new PouchSettings(
+                s.Enabled ?? now.Enabled,
+                s.OnlyOneVariation ?? now.OnlyOneVariation,
+                Choice("variation", s.Variation, now.Variation, pouch.Variations),
+                Number("width", s.Width, now.Width, Pouches.MaxWidth),
+                Number("height", s.Height, now.Height, Pouches.MaxHeight),
+                Number("price", s.Price, now.Price, Pouches.MaxPrice),
+                Choice("trader", s.Trader, now.Trader, Pouches.Traders),
+                Choice("background colour", s.Colour is null ? null : Pouches.PlainColour(s.Colour), now.Colour, Pouches.ColourNames),
+                s.SpecialSlot ?? now.SpecialSlot,
+                Number("loyalty level", s.LoyaltyLevel, now.LoyaltyLevel, Pouches.MaxLoyaltyLevel));
+
+            string Choice(string what, string? typed, string fallback, string[] allowed)
+            {
+                if (typed is null)
+                {
+                    return fallback;
+                }
+
+                var match = allowed.FirstOrDefault(a => a.Equals(typed.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (match is null)
+                {
+                    problems.Add($"{pouch.Title}: \"{typed}\" is not a {what}. Choose from: {string.Join(" / ", allowed)}.");
+                }
+
+                return match ?? fallback;
+            }
+
+            int Number(string what, int? typed, int fallback, int max)
+            {
+                if (typed is null || (typed >= 1 && typed <= max))
+                {
+                    return typed ?? fallback;
+                }
+
+                problems.Add($"{pouch.Title}: {what} must be from 1 to {max:N0}.");
+                return fallback;
+            }
+        }
+
+        return problems.Count == 0
+            ? result
+            : throw new InvalidOperationException("Nothing was changed. " + string.Join(" ", problems));
+    }
+}
+
+public sealed class SicPouch
+{
+    [JsonPropertyName("enabled")]
+    public bool? Enabled { get; set; }
+
+    [JsonPropertyName("onlyOneVariation")]
+    public bool? OnlyOneVariation { get; set; }
+
+    [JsonPropertyName("variation")]
+    public string? Variation { get; set; }
+
+    [JsonPropertyName("variationsToChooseFrom")]
+    public List<string> Variations { get; set; } = [];
+
+    [JsonPropertyName("price")]
+    public int? Price { get; set; }
+
+    [JsonPropertyName("trader")]
+    public string? Trader { get; set; }
+
+    [JsonPropertyName("tradersToChooseFrom")]
+    public List<string> Traders { get; set; } = [];
+
+    [JsonPropertyName("loyaltyLevel")]
+    public int? LoyaltyLevel { get; set; }
+
+    [JsonPropertyName("fits in special slots (restart the game)")]
+    public bool? SpecialSlot { get; set; }
+
+    [JsonPropertyName("width (restart the game)")]
+    public int? Width { get; set; }
+
+    [JsonPropertyName("height (restart the game)")]
+    public int? Height { get; set; }
+
+    [JsonPropertyName("background colour (restart the game)")]
+    public string? Colour { get; set; }
+
+    // SIC only opens a list by itself when it has 8 entries or fewer.
+    [JsonPropertyName("backgroundColoursToChooseFrom")]
+    public List<string> Colours { get; set; } = [];
+}

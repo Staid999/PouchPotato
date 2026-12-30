@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>PouchPotato.Client</AssemblyName>
+    <RootNamespace>PouchPotato.Client</RootNamespace>
+    <Nullable>disable</Nullable>
+    <OutputPath>../../dist/BepInEx/plugins/PouchPotato/</OutputPath>
+  </PropertyGroup>
+
+  <!-- Both halves use the same names, limits, defaults and item IDs. -->
+  <ItemGroup>
+    <Compile Include="../PouchPotato/Shared/Settings.cs" Link="Shared/Settings.cs" />
+    <Compile Include="../PouchPotato/Looks.cs" Link="Shared/Looks.cs" />
+  </ItemGroup>
+
+  <!-- From your own game. BepInEx makes the interop folder the first time the game starts. -->
+  <ItemGroup>
+    <Reference Include="$(GameDir)/BepInEx/core/0Harmony.dll" Private="false" />
+    <Reference Include="$(GameDir)/BepInEx/core/BepInEx.Core.dll" Private="false" />
+    <Reference Include="$(GameDir)/BepInEx/core/BepInEx.Unity.Common.dll" Private="false" />
+    <Reference Include="$(GameDir)/BepInEx/core/BepInEx.Unity.IL2CPP.dll" Private="false" />
+    <Reference Include="$(GameDir)/BepInEx/core/Il2CppInterop.Common.dll" Private="false" />
+    <Reference Include="$(GameDir)/BepInEx/core/Il2CppInterop.Runtime.dll" Private="false" />
+    <Reference Include="$(GameDir)/BepInEx/core/SemanticVersioning.dll" Private="false" />
+    <Reference Include="$(GameDir)/BepInEx/interop/Assembly-CSharp.dll" Private="false" />
+    <Reference Include="$(GameDir)/BepInEx/interop/Il2Cppmscorlib.dll" Private="false" />
+    <Reference Include="$(GameDir)/BepInEx/interop/Sirenix.Serialization.dll" Private="false" />
+    <Reference Include="$(GameDir)/BepInEx/interop/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(GameDir)/BepInEx/interop/UnityEngine.IMGUIModule.dll" Private="false" />
+  </ItemGroup>
+
+  <Target Name="CheckGameDir" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(GameDir)/BepInEx/interop/Assembly-CSharp.dll')">
+    <Error Text="No game found at $(GameDir). Set GameDir in src/Directory.Build.props to your SPT folder, and start the game once so BepInEx makes its interop folder." />
+  </Target>
+</Project>

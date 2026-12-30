@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="PouchPotato/PouchPotato.csproj" />
+  <Project Path="PouchPotatoClient/PouchPotatoClient.csproj" />
+</Solution>
