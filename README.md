@@ -1,3 +1,95 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:641ee2b16ba22d467eeb80e96a57ca954aea194b0394b0a5cca9f69de0e76d88
-size 3908
+# Pouch Potato
+
+A set of S I C C sized pouches for SPT 5.0, each for one kind of item and with several textures to choose from.
+Everything can be changed in the game or in the launcher.
+
+![Every pouch and texture](image/PouchPotato.webp)
+
+## Features
+
+| Pouch | Holds | Trader |
+| --- | --- | --- |
+| Magazines | Magazines | Peacekeeper |
+| Grenades | Grenades and other throwables | Prapor |
+| Ballistic plates | Armour plates | Ragman |
+| Ammo | Ammunition | Skier |
+| Attachments | Weapon attachments | Mechanic |
+| Meds | Medical items | Therapist |
+| Snacks | Food and drink | Jaeger |
+
+- 5 x 5 storage, 2,000,000 roubles, loyalty level 1. These are only the defaults
+- Fits in the secure container and in special slots, empty or full. Special slots can be turned off
+- Everything a pouch can hold can also go straight into the secure container: ammo and ammo packs, magazines (loaded or
+  not), attachments, grenades, armour plates, meds, food and drink
+- Sold by the trader and listed on the flea market
+
+## Settings
+
+Press **F12** in the game, or open **SIC** in the launcher and pick Pouch Potato under Mod pages. For each pouch:
+
+- Turn it on or off
+- Sell every texture, or only the one you pick
+- Price, trader and loyalty level
+- Width and height
+- Background colour
+- Whether it fits in special slots
+
+The server never needs a restart. Size, background colour and special slots need a game restart. For everything else,
+reopen the trader.
+
+## Requirements
+
+- SPT 5.0.x
+
+The F12 page needs Configuration Manager.
+
+## Installation
+
+1. Close the SPT server and game.
+2. Download the latest zip from the Releases page.
+3. Extract it into your SPT folder. You should end up with `SPT_Runtime/user/mods/PouchPotato/` and
+   `BepInEx/plugins/PouchPotato/`.
+4. If you have Snack Pack or S I C C medical, delete `SPT_Runtime/user/mods/SnackPack` and
+   `SPT_Runtime/user/mods/MedicalSICC`. Both are part of this mod, and the ones you own are kept. Pouches here are 5 x 5
+   by default, so if yours are bigger, empty them first.
+5. Start the server, then the game.
+
+## Updating
+
+Close the server and game, then extract the new version over the old one. Your settings are kept.
+
+## Uninstalling
+
+Take pouches out of your special slots, empty them, then sell or discard every pouch. Then delete both folders.
+A profile that still contains a removed mod item may fail to load. Back up your profile first.
+
+## Building from source
+
+You need the .NET 10 SDK, and an SPT 5.0.x install that has been started once.
+
+1. Set `GameDir` in `src/Directory.Build.props` to your SPT folder.
+2. Run:
+
+       dotnet build src -c Release
+
+`dist/` then holds `BepInEx` and `SPT_Runtime`. Zip those two for a release.
+
+| File in `src` | What it does |
+| --- | --- |
+| `PouchPotato/PouchPotato.cs` | Server mod: creates and sells the pouches, applies changed settings while running |
+| `PouchPotato/Looks.cs` | Every texture: item IDs, names, descriptions, bundles. **Never change an ID**, pouches in stashes are saved under it |
+| `PouchPotato/Shared/Settings.cs` | Defaults, limits and `config.json`. Used by both halves |
+| `PouchPotato/PouchPage.razor`, `PouchForm.cs` | The page under Mod pages in SIC |
+| `PouchPotato/Sic.cs` | The entry under Configs in SIC |
+| `PouchPotatoClient/Plugin.cs` | The F12 page |
+| `PouchPotatoClient/ClosedInSpecialSlots.cs` | Keeps a pouch closed in a special slot |
+| `PouchPotatoClient/FreshStock.cs` | Reloads a trader's stock after a setting changes |
+| `PouchPotatoClient/BoldInMenu.cs` | Bold text on the F12 page |
+
+To add a texture, add a `Look` with new IDs in `Looks.cs`, its short name at the same place in `Variations` in
+`Settings.cs`, and its bundle in `bundles` and `bundles.json`.
+
+## License and credits
+
+Source code is MIT licensed. Based on Snack Pack and S I C C medical. The model and original texture detail belong to
+Battlestate Games; see [NOTICE.md](NOTICE.md).
