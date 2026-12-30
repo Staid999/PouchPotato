@@ -17,6 +17,7 @@ public sealed class PouchForm
     public string Trader { get; set; } = "";
     public string Colour { get; set; } = "";
     public bool SpecialSlot { get; set; }
+    public bool SecureContainer { get; set; }
     public string LoyaltyLevel { get; set; } = "1";
 
     public string? Problem =>
@@ -39,6 +40,7 @@ public sealed class PouchForm
         Trader = s.Trader;
         Colour = s.Colour;
         SpecialSlot = s.SpecialSlot;
+        SecureContainer = s.SecureContainer;
         LoyaltyLevel = Text(s.LoyaltyLevel);
     }
 
@@ -54,6 +56,7 @@ public sealed class PouchForm
         Trader = Trader == old.Trader ? now.Trader : Trader;
         Colour = Colour == old.Colour ? now.Colour : Colour;
         SpecialSlot = SpecialSlot == old.SpecialSlot ? now.SpecialSlot : SpecialSlot;
+        SecureContainer = SecureContainer == old.SecureContainer ? now.SecureContainer : SecureContainer;
         LoyaltyLevel = LoyaltyLevel == Text(old.LoyaltyLevel) ? Text(now.LoyaltyLevel) : LoyaltyLevel;
     }
 
@@ -67,7 +70,7 @@ public sealed class PouchForm
         Number(Height, Pouches.MaxHeight) ?? throw new InvalidOperationException(Problem),
         Number(Price, Pouches.MaxPrice) ?? throw new InvalidOperationException(Problem),
         Trader, Colour, SpecialSlot,
-        Number(LoyaltyLevel, Pouches.MaxLoyaltyLevel) ?? 1);
+        Number(LoyaltyLevel, Pouches.MaxLoyaltyLevel) ?? 1, SecureContainer);
 
     private static string Text(int number) => number.ToString(CultureInfo.InvariantCulture);
 }

@@ -20,7 +20,7 @@ public record ModMetadata : IModMetadata, IModBlazorMetadata
     public string Name { get; init; } = "Pouch Potato";
     public string Author { get; init; } = "PouchPotato";
     public List<string>? Contributors { get; init; }
-    public SemanticVersioning.Version Version { get; init; } = new("1.0.0");
+    public SemanticVersioning.Version Version { get; init; } = new("1.1.0-alpha.1");
     public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.0");
     public List<string>? Incompatibilities { get; init; }
     public Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; }
@@ -51,7 +51,7 @@ public class PouchPotatoLate(PouchService pouches) : IOnLoad
     public Task OnLoadAsync(CancellationToken cancellationToken)
     {
         pouches.SetSpecialSlots();
-        pouches.OpenSecureContainers();
+        pouches.SetSecureContainers();
         return Task.CompletedTask;
     }
 }
@@ -72,6 +72,7 @@ public class PouchService(
     private const string Roubles = "5449016a4bdc2d6f028b456f";
     private const string PlateCase = "67600929bd0a0549d70993f6";
     private const string AmmoBoxes = "543be5cb4bdc2deb348b4568";
+    private const string Anything = "54009119af1c881c07000029"; // The category that every item is in.
 
     /// <summary>What a pouch accepts. With a source case, it also accepts whatever that case does on this server.</summary>
     private sealed record Contents(string ShortName, string OldMod, string[] Allowed, string[] Excluded, string? SourceCase = null);
@@ -110,6 +111,9 @@ public class PouchService(
     // Pouches this mod added. One that a separate mod already provides is left alone.
     private readonly HashSet<string> _mine = [];
     private Dictionary<string, PouchSettings> _settings = SettingsFile.Defaults();
+
+    // What each secure container accepted before this mod changed it, and the list this mod put there instead.
+    private readonly Dictionary<GridProperties, (List<GridFilter> Before, List<GridFilter>? Ours)> _secureRules = new(ReferenceEqualityComparer.Instance);
     private DateTime _lastChange;
     private Timer? _watch;
 
@@ -205,6 +209,11 @@ public class PouchService(
             }
 
             SetSpecialSlots();
+            if (_secureRules.Count > 0 && Pouches.All.Any(p => before[p.Key].SecureContainer != settings[p.Key].SecureContainer))
+            {
+                SetSecureContainers();
+            }
+
             Changed?.Invoke();
         }
     }
@@ -416,16 +425,20 @@ public class PouchService(
         }
     }
 
-    // The pouches can go in secure containers, and anywhere else that names the S I C C pouch.
+    // The pouches can go anywhere that names the S I C C pouch. Secure containers have a setting, so not those.
     private void AllowInContainers(List<Look> looks)
     {
         foreach (var item in templates.Items.Values)
         {
-            var secure = item.Parent.ToString() == SecureContainer;
+            if (item.Parent.ToString() == SecureContainer)
+            {
+                continue;
+            }
+
             foreach (var filter in FiltersOf(item))
             {
                 // An empty allow list means "anything", so it must stay empty.
-                if (filter.Filter is { Count: > 0 } allowed && (secure || allowed.Contains(Sicc)))
+                if (filter.Filter is { Count: > 0 } allowed && allowed.Contains(Sicc))
                 {
                     foreach (var look in looks)
                     {
@@ -433,14 +446,7 @@ public class PouchService(
                     }
                 }
 
-                if (secure)
-                {
-                    foreach (var look in looks)
-                    {
-                        filter.ExcludedFilter?.Remove(look.PouchId);
-                    }
-                }
-                else if (filter.ExcludedFilter?.Contains(Sicc) == true)
+                if (filter.ExcludedFilter?.Contains(Sicc) == true)
                 {
                     foreach (var look in looks)
                     {
@@ -452,17 +458,19 @@ public class PouchService(
     }
 
     /// <summary>
-    /// Lets every pouch, and everything a pouch can hold, into every secure container. The game bans ammo, magazines
-    /// and some attachments there, and a pouch is no use in one if what is inside it is banned.
+    /// Lets the chosen pouches, and everything those can hold, into every secure container. The game bans ammo,
+    /// magazines and some attachments there, and a pouch is no use in one if what is inside it is banned. The other
+    /// pouches are kept out, and what they hold follows the rules the containers had before this mod.
     /// </summary>
-    public void OpenSecureContainers()
+    public void SetSecureContainers()
     {
         lock (_gate)
         {
             try
             {
-                var (containers, lifted) = LiftBans();
-                logger.Info($"[Pouch Potato] Secure containers: all pouches and their contents are allowed in {containers} of them ({lifted} bans lifted).");
+                var (containers, lifted) = ChangeSecureContainers();
+                var inside = Pouches.All.Where(p => _settings[p.Key].SecureContainer).Select(p => p.Title).ToList();
+                logger.Info($"[Pouch Potato] Secure containers ({containers}) accept: {(inside.Count == 0 ? "no pouches" : string.Join(", ", inside))}. {lifted} bans lifted.");
             }
             catch (Exception e)
             {
@@ -471,31 +479,44 @@ public class PouchService(
         }
     }
 
-    private (int Containers, int Lifted) LiftBans()
+    private (int Containers, int Lifted) ChangeSecureContainers()
     {
         // Filters name single items or whole categories. Every item and category has a parent category.
         var parentOf = templates.Items.ToDictionary(i => i.Key.ToString(), i => i.Value.Parent.ToString());
         var childrenOf = parentOf.ToLookup(i => i.Value, i => i.Key);
 
-        var wanted = new HashSet<string> { AmmoBoxes };
-        foreach (var look in Looks.ByPouch.Values.SelectMany(looks => looks))
+        var wanted = new HashSet<string>();
+        var refused = new HashSet<string>();
+        var exceptions = new HashSet<string>(); // Magazines are attachments, for one, but attachment pouches don't take them.
+        foreach (var type in Pouches.All)
         {
-            if (templates.Items.TryGetValue(look.PouchId, out var pouch))
+            var isIn = _settings[type.Key].SecureContainer;
+            foreach (var look in Looks.ByPouch[type.Key])
             {
-                wanted.Add(look.PouchId);
-                foreach (var filter in FiltersOf(pouch))
+                if (!templates.Items.TryGetValue(look.PouchId, out var pouch))
                 {
-                    foreach (var id in filter.Filter ?? [])
-                    {
-                        wanted.Add(id.ToString());
-                    }
+                    continue;
                 }
+
+                (isIn ? wanted : refused).Add(look.PouchId);
+                foreach (var filter in isIn ? FiltersOf(pouch) : [])
+                {
+                    wanted.UnionWith((filter.Filter ?? []).Select(id => id.ToString()));
+                    exceptions.UnionWith((filter.ExcludedFilter ?? []).Select(id => id.ToString()));
+                }
+            }
+
+            if (isIn && type.Key == "ammo")
+            {
+                wanted.Add(AmmoBoxes);
             }
         }
 
-        // The categories that something wanted is in.
+        exceptions.ExceptWith(wanted);
+
+        // The categories that something wanted, or an exception, is in.
         var above = new HashSet<string>();
-        foreach (var id in wanted)
+        foreach (var id in wanted.Concat(exceptions))
         {
             var at = parentOf.GetValueOrDefault(id);
             while (at is not null && above.Add(at))
@@ -508,9 +529,9 @@ public class PouchService(
         {
             for (string? at = id; at is not null; at = parentOf.GetValueOrDefault(at))
             {
-                if (wanted.Contains(at))
+                if (wanted.Contains(at) || exceptions.Contains(at))
                 {
-                    return true;
+                    return wanted.Contains(at); // The closest one counts.
                 }
             }
 
@@ -520,8 +541,8 @@ public class PouchService(
         // A banned category that is only partly wanted is swapped for the parts that stay banned. Armour, for
         // example, stays banned when armour plates are let in.
         IEnumerable<string> StillBanned(string id) =>
-            IsWanted(id) ? []
-            : above.Contains(id) ? childrenOf[id].SelectMany(child => StillBanned(child))
+            above.Contains(id) ? childrenOf[id].SelectMany(child => StillBanned(child))
+            : IsWanted(id) ? []
             : [id];
 
         var containers = 0;
@@ -529,29 +550,53 @@ public class PouchService(
         foreach (var container in templates.Items.Values.Where(i => i.Parent.ToString() == SecureContainer))
         {
             containers++;
-            foreach (var filter in FiltersOf(container))
+            foreach (var grid in container.Properties?.Grids ?? [])
             {
-                // An empty allow list means "anything", so it must stay empty.
-                if (filter.Filter is { Count: > 0 } allowed)
+                if (grid.Properties is not { } properties)
                 {
-                    foreach (var id in wanted)
-                    {
-                        allowed.Add(id);
-                    }
+                    continue;
                 }
 
-                if (filter.ExcludedFilter is { } banned)
+                // Always worked out from the rules before this mod, so switching a pouch off puts them back. If
+                // another mod has set its own rules since the last time, those are the ones to start from.
+                if (!_secureRules.TryGetValue(properties, out var rules) || !ReferenceEquals(rules.Ours, properties.Filters))
                 {
-                    foreach (var id in banned.Select(i => i.ToString()).ToList().Where(i => IsWanted(i) || above.Contains(i)))
-                    {
-                        banned.Remove(id);
-                        lifted++;
-                        foreach (var part in StillBanned(id))
-                        {
-                            banned.Add(part);
-                        }
-                    }
+                    rules = (properties.Filters?.ToList() ?? [], null);
                 }
+
+                var filters = new List<GridFilter>();
+                foreach (var rule in rules.Before)
+                {
+                    // An empty allow list means "anything", so it must stay empty.
+                    var allowed = new HashSet<MongoId>(rule.Filter ?? []);
+                    if (allowed.Count > 0)
+                    {
+                        allowed.UnionWith(wanted.Select(id => (MongoId)id));
+                    }
+
+                    var banned = new HashSet<MongoId>(refused.Select(id => (MongoId)id));
+                    foreach (var id in (rule.ExcludedFilter ?? []).Select(i => i.ToString()))
+                    {
+                        if (IsWanted(id) || above.Contains(id))
+                        {
+                            lifted++;
+                        }
+
+                        banned.UnionWith(StillBanned(id).Select(part => (MongoId)part));
+                    }
+
+                    filters.Add(rule with { Filter = allowed, ExcludedFilter = banned });
+                }
+
+                // Another mod has removed every rule. Keeping a pouch out then needs a rule of its own.
+                if (filters.Count == 0 && refused.Count > 0)
+                {
+                    filters.Add(new GridFilter { Filter = [Anything], ExcludedFilter = [.. refused.Select(id => (MongoId)id)] });
+                }
+
+                // The server may be sending the old list to a player, so it is replaced rather than edited.
+                properties.Filters = filters;
+                _secureRules[properties] = (rules.Before, filters);
             }
         }
 

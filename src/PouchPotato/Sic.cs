@@ -43,7 +43,8 @@ public sealed class SicSettings(PouchService pouches) : IConfigEditorConfigProvi
 
 /// <summary>
 /// The page as SIC draws it: a section for each pouch, switches for bools and text boxes for the rest. It has no
-/// drop-downs, so the choices are listed under the box. Those lists are only there to be read.
+/// drop-downs or descriptions, so the choices are listed under the box, and what a switch does under the switch.
+/// Those lists are only there to be read.
 /// </summary>
 public sealed class SicPage
 {
@@ -99,6 +100,19 @@ public sealed class SicPage
             section.Colour = s.Colour;
             section.Colours = [.. Pouches.ColourNames];
             section.SpecialSlot = s.SpecialSlot;
+            section.SpecialSlotText =
+            [
+                "On: pouch is allowed and kept on death",
+                "Off: pouch is not allowed",
+                "Before turning it off: take these pouches out of your special slots",
+            ];
+            section.SecureContainer = s.SecureContainer;
+            section.SecureContainerText =
+            [
+                "On: pouch and its contents are allowed",
+                "Off: pouch not allowed, original game restrictions apply",
+                "Before turning it off: take these pouches out, and any loose items the original game restricts",
+            ];
         }
 
         return this;
@@ -123,7 +137,8 @@ public sealed class SicPage
                 Choice("trader", s.Trader, now.Trader, Pouches.Traders),
                 Choice("background colour", s.Colour is null ? null : Pouches.PlainColour(s.Colour), now.Colour, Pouches.ColourNames),
                 s.SpecialSlot ?? now.SpecialSlot,
-                Number("loyalty level", s.LoyaltyLevel, now.LoyaltyLevel, Pouches.MaxLoyaltyLevel));
+                Number("loyalty level", s.LoyaltyLevel, now.LoyaltyLevel, Pouches.MaxLoyaltyLevel),
+                s.SecureContainer ?? now.SecureContainer);
 
             string Choice(string what, string? typed, string fallback, string[] allowed)
             {
@@ -187,6 +202,16 @@ public sealed class SicPouch
 
     [JsonPropertyName("fits in special slots (restart the game)")]
     public bool? SpecialSlot { get; set; }
+
+    // SIC shows a name as it is, with nothing under it, when only its first letter is a capital.
+    [JsonPropertyName("Special slots: on and off explained")]
+    public List<string> SpecialSlotText { get; set; } = [];
+
+    [JsonPropertyName("fits in secure container (restart the game)")]
+    public bool? SecureContainer { get; set; }
+
+    [JsonPropertyName("Secure container: on and off explained")]
+    public List<string> SecureContainerText { get; set; } = [];
 
     [JsonPropertyName("width (restart the game)")]
     public int? Width { get; set; }

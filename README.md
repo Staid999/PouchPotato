@@ -19,9 +19,9 @@ Everything can be changed in the game or in the launcher.
 | Snacks | Food and drink | Jaeger |
 
 - 5 x 5 storage, 2,000,000 roubles, loyalty level 1. These are only the defaults
-- Fits in the secure container and in special slots, empty or full. Special slots can be turned off
-- Everything a pouch can hold can also go straight into the secure container: ammo and ammo packs, magazines (loaded or
-  not), attachments, grenades, armour plates, meds, food and drink
+- Fits in the secure container and in special slots, empty or full. Each pouch has a switch for both
+- While a pouch is allowed in the secure container, everything it can hold can also go straight in: ammo and ammo packs,
+  magazines (loaded or not), attachments, grenades, armour plates, meds, food and drink
 - Sold by the trader and listed on the flea market
 
 ## Settings
@@ -34,9 +34,10 @@ Press **F12** in the game, or open **SIC** in the launcher and pick Pouch Potato
 - Width and height
 - Background colour
 - Whether it fits in special slots
+- Whether it fits in the secure container
 
-The server never needs a restart. Size, background colour and special slots need a game restart. For everything else,
-reopen the trader.
+The server never needs a restart. Size, background colour, special slots and the secure container need a
+game restart. For everything else, reopen the trader.
 
 ## Requirements
 
@@ -85,7 +86,8 @@ You need the .NET 10 SDK, and an SPT 5.0.x install that has been started once.
 | `PouchPotatoClient/Plugin.cs` | The F12 page |
 | `PouchPotatoClient/ClosedInSpecialSlots.cs` | Keeps a pouch closed in a special slot |
 | `PouchPotatoClient/FreshStock.cs` | Reloads a trader's stock after a setting changes |
-| `PouchPotatoClient/BoldInMenu.cs` | Bold text on the F12 page |
+| `PouchPotatoClient/F12MenuStyle.cs` | Makes the F12 page look and work like the one in SIC |
+| `PouchPotatoClient/LiveText.cs` | The text and warnings under each setting on the F12 page |
 
 To add a texture, add a `Look` with new IDs in `Looks.cs`, its short name at the same place in `Variations` in
 `Settings.cs`, and its bundle in `bundles` and `bundles.json`.

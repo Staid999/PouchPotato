@@ -12,8 +12,9 @@
     .pp-card-changed { border-color: #38bdf8; }
     .pp-card-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid #26262c; }
     .pp-card-text { flex: 1 1 auto; min-width: 0; }
-    .pp-row { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 16px; align-items: center; min-height: 48px; padding: 0 18px; border-bottom: 1px solid #1c1c21; }
+    .pp-row { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 16px; align-items: center; min-height: 48px; padding: 6px 18px; border-bottom: 1px solid #1c1c21; }
     .pp-row:last-child { border-bottom: 0; }
+    .pp-row:has(> .sic-switch) { grid-template-columns: minmax(0, 1fr) auto; }
     .pp-when { margin: 0; padding: 11px 18px; border-bottom: 1px solid #1c1c21; background: #0e0e12; color: #86efac; font-size: 14px; font-weight: 800; }
     .pp-when-restart { color: #fde68a; }
     .pp-label { font-size: 13px; font-weight: 600; }
@@ -28,7 +29,8 @@
     .pp-swatch { flex: 0 0 22px; height: 22px; border: 1px solid #52525b; border-radius: 5px; }
     .pp-row .sic-input.pp-wrong { border-color: #ef4444; }
     .pp-problem { margin: 0; padding: 10px 18px; color: #fca5a5; font-size: 12px; }
-    .pp-warning { margin: 0; padding: 10px 18px; color: #fde68a; font-size: 12px; }
+    .pp-warning { margin: 0; padding: 0 18px 12px; border-bottom: 1px solid #1c1c21; color: #fde68a; font-size: 12px; }
+    .pp-row:has(+ .pp-warning) { border-bottom: 0; }
     .pp-bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 48px; border-top: 1px solid #26262c; background: #0e0e12; }
     .pp-bar-text { flex: 1 1 260px; font-size: 13px; }
     .pp-good { color: #86efac; }
@@ -119,13 +121,30 @@
                     <h3 class="pp-when pp-when-restart">Restart the game to see changes</h3>
 
                     <div class="pp-row">
-                        <span class="pp-label">Fits in special slots<span class="pp-note">Kept when you die</span></span>
+                        <span class="pp-label">Fits in special slots<span class="pp-note">@Notes.SpecialSlot(form.SpecialSlot)</span></span>
                         <button type="button" role="switch" class="sic-switch" aria-checked="@OnOff(form.SpecialSlot)" aria-label="@($"{pouch.Title}: fits in special slots")"
                                 @onclick="() => Change(() => form.SpecialSlot = !form.SpecialSlot)">
                             @(form.SpecialSlot ? "On" : "Off")
                             <span class="sic-switch-track"></span>
                         </button>
                     </div>
+                    @if (saved.SpecialSlot && !form.SpecialSlot)
+                    {
+                        <p class="pp-warning">Take these pouches out of your special slots before you save.</p>
+                    }
+
+                    <div class="pp-row">
+                        <span class="pp-label">Fits in secure container<span class="pp-note">@Notes.SecureContainer(form.SecureContainer)</span></span>
+                        <button type="button" role="switch" class="sic-switch" aria-checked="@OnOff(form.SecureContainer)" aria-label="@($"{pouch.Title}: fits in secure container")"
+                                @onclick="() => Change(() => form.SecureContainer = !form.SecureContainer)">
+                            @(form.SecureContainer ? "On" : "Off")
+                            <span class="sic-switch-track"></span>
+                        </button>
+                    </div>
+                    @if (saved.SecureContainer && !form.SecureContainer)
+                    {
+                        <p class="pp-warning">Take these pouches out of your secure container before you save, and any loose items the original game restricts.</p>
+                    }
 
                     <div class="pp-row">
                         <span class="pp-label">Size<span class="pp-note">@SlotsText(form)</span></span>
@@ -137,11 +156,15 @@
                                    value="@form.Height" @oninput="e => Change(() => form.Height = Text(e))" />
                         </span>
                     </div>
+                    @if (form.IsSmallerThan(saved))
+                    {
+                        <p class="pp-warning">Empty these pouches before you save. Things that no longer fit could cause problems.</p>
+                    }
 
                     <div class="pp-row">
                         <label class="pp-label" for="@(id + "-colour")">Background colour</label>
                         <span class="pp-colour">
-                            <span class="pp-swatch" style="background: @Swatch(form.Colour)" aria-hidden="true"></span>
+                            <span class="pp-swatch" style="background: @Pouches.Swatch(form.Colour)" aria-hidden="true"></span>
                             <select id="@(id + "-colour")" class="sic-input" value="@form.Colour" @onchange="e => Change(() => form.Colour = Text(e))">
                                 @foreach (var name in Pouches.ColourNames)
                                 {
@@ -154,15 +177,6 @@
                     @if (form.Problem is { } problem)
                     {
                         <p class="pp-problem" role="alert">@problem</p>
-                    }
-                    else if (saved.SpecialSlot && !form.SpecialSlot)
-                    {
-                        <p class="pp-warning">Take these pouches out of your special slots before you save.</p>
-                    }
-
-                    @if (form.IsSmallerThan(saved))
-                    {
-                        <p class="pp-warning">Empty these pouches before you save. Things that no longer fit could cause problems.</p>
                     }
                 </section>
             }
@@ -252,10 +266,10 @@
         }
 
         _saved = settings;
-        var needsGameRestart = settings.Any(s => (s.Value.Width, s.Value.Height, s.Value.Colour, s.Value.SpecialSlot)
-            != (before[s.Key].Width, before[s.Key].Height, before[s.Key].Colour, before[s.Key].SpecialSlot));
+        var needsGameRestart = settings.Any(s => (s.Value.Width, s.Value.Height, s.Value.Colour, s.Value.SpecialSlot, s.Value.SecureContainer)
+            != (before[s.Key].Width, before[s.Key].Height, before[s.Key].Colour, before[s.Key].SpecialSlot, before[s.Key].SecureContainer));
         _message = needsGameRestart
-            ? "Saved. Restart the game for the size, colour and special slots. For anything else, reopen the trader."
+            ? "Saved. Restart the game for the size, colour, special slots and secure container. For anything else, reopen the trader."
             : "Saved. Reopen the trader to see it.";
         _messageClass = "pp-good";
     }
@@ -276,17 +290,4 @@
 
     private static string PriceText(PouchForm form) =>
         PouchForm.Number(form.Price, Pouches.MaxPrice) is { } price ? $"{price.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} roubles" : "in roubles";
-
-    // Brighter than the real tiles, which are too dark to tell apart at this size.
-    private static string Swatch(string colour) => colour switch
-    {
-        "Blue" => "#2f6f8f",
-        "Red" => "#a33a2a",
-        "Orange" => "#a85a1c",
-        "Olive" => "#7d7b32",
-        "Green" => "#3f7a1c",
-        "Violet" => "#7d468c",
-        "Black" => "#000",
-        _ => "#3a3a3f",
-    };
 }

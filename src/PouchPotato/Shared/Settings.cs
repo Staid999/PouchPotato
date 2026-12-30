@@ -15,7 +15,7 @@ namespace PouchPotato.Shared;
 /// <summary>What a player can change about one type of pouch.</summary>
 public sealed record PouchSettings(
     bool Enabled, bool OnlyOneVariation, string Variation, int Width, int Height, int Price, string Trader, string Colour,
-    bool SpecialSlot = true, int LoyaltyLevel = 1);
+    bool SpecialSlot = true, int LoyaltyLevel = 1, bool SecureContainer = true);
 
 /// <summary>One type of pouch. Key is its name in config.json. Variations are in the same order as its looks.</summary>
 public sealed record PouchType(string Key, string Title, string Holds, string[] Variations, PouchSettings Default);
@@ -74,6 +74,19 @@ public static class Pouches
 
     public static readonly string[] ColourNames = Colours.Select(c => c.Key).ToArray();
 
+    /// <summary>Brighter than the real tiles, which are too dark to tell apart when they are small.</summary>
+    public static string Swatch(string colour) => colour switch
+    {
+        "Blue" => "#2f6f8f",
+        "Red" => "#a33a2a",
+        "Orange" => "#a85a1c",
+        "Olive" => "#7d7b32",
+        "Green" => "#3f7a1c",
+        "Violet" => "#7d468c",
+        "Black" => "#000000",
+        _ => "#3a3a3f",
+    };
+
     // Other names that may be in a config.json from before, or that someone is likely to type.
     private static readonly Dictionary<string, string> OtherColourNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -87,6 +100,15 @@ public static class Pouches
     };
 
     public static string PlainColour(string name) => OtherColourNames.TryGetValue(name.Trim(), out var plain) ? plain : name;
+}
+
+/// <summary>The line under these switches, the same in SIC and on the F12 page.</summary>
+public static class Notes
+{
+    public static string SpecialSlot(bool on) => on ? "Pouch is allowed and kept on death" : "Pouch is not allowed";
+
+    public static string SecureContainer(bool on) =>
+        on ? "Pouch and its contents are allowed" : "Pouch not allowed, original game restrictions apply";
 }
 
 /// <summary>
@@ -160,7 +182,8 @@ public static class SettingsFile
                 Choice(json, pouch.Key, "trader", d.Trader, Pouches.Traders, problem),
                 Choice(json, pouch.Key, "colour", d.Colour, Pouches.ColourNames, problem, Pouches.PlainColour),
                 Flag(json, pouch.Key, "specialSlot", d.SpecialSlot, problem),
-                Number(json, pouch.Key, "loyaltyLevel", d.LoyaltyLevel, Pouches.MaxLoyaltyLevel, problem));
+                Number(json, pouch.Key, "loyaltyLevel", d.LoyaltyLevel, Pouches.MaxLoyaltyLevel, problem),
+                Flag(json, pouch.Key, "secureContainer", d.SecureContainer, problem));
 
             // Never changed by the player, so it follows the default.
             if (version < 2 && FirstPrices.TryGetValue(pouch.Key, out var first) && result[pouch.Key].Price == first)
@@ -206,6 +229,7 @@ public static class SettingsFile
                 ["loyaltyLevel"] = s.LoyaltyLevel,
                 ["colour"] = s.Colour,
                 ["specialSlot"] = s.SpecialSlot,
+                ["secureContainer"] = s.SecureContainer,
             };
         }
 
