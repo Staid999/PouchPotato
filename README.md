@@ -4,6 +4,7 @@ A set of S I C C sized pouches for SPT 5.0, each for one kind of item and with s
 Everything can be changed in the game or in the launcher.
 
 ![Every pouch and texture](image/PouchPotato.webp)
+![Every pouch and texture](image/SICLauncherConfig.webp)
 
 ## Features
 
