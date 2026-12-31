@@ -3,8 +3,14 @@
 A set of S I C C sized pouches for SPT 5.0, each for one kind of item and with several textures to choose from.
 Everything can be changed in the game or in the launcher.
 
+## Every Pouch and Texture
 ![Every pouch and texture](image/PouchPotato.webp)
-![Every pouch and texture](image/SICLauncherConfig.webp)
+
+## SIC Configuration
+![The settings page in SIC](image/SICLauncherConfig.webp)
+
+## F12 Configuration Example
+![The settings page in F12](image/F12ConfigurationExample.webp)
 
 ## Features
 
@@ -44,7 +50,9 @@ game restart. For everything else, reopen the trader.
 
 - SPT 5.0.x
 
-The F12 page needs Configuration Manager.
+## Optional
+
+- **[BetterBepInEx](https://sp-mod.com/mod/3207/better-bepinex):** gives you the F12 page in the picture, with a search for barter items. Without it, the mod uses SPT's standard F12 menu (Configuration Manager), which has all the same settings.
 
 ## Installation
 
