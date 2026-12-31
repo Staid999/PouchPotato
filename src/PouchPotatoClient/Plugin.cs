@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using BepInEx;
@@ -19,30 +20,43 @@ using Timer = System.Threading.Timer;
 /// <summary>
 /// Puts the mod's settings on the F12 page. It edits config.json in the server mod's folder. The server watches that file, and SIC edits it too.
 /// </summary>
-[BepInPlugin(Guid, "Pouch Potato", "1.1.0-alpha.1")]
+[BepInPlugin(Guid, "Pouch Potato", "1.1.0-alpha.2")]
 [BepInDependency(F12MenuStyle.MenuGuid, BepInDependency.DependencyFlags.SoftDependency)] // Only so that it loads first.
 public sealed class Plugin : BasePlugin
 {
     public const string Guid = "com.staid.pouchpotato";
 
+    /// <summary>One pouch's settings on the page.</summary>
     private sealed record Rows(
         ConfigEntry<bool> Enabled, ConfigEntry<bool> OnlyOne, ConfigEntry<string> Variation, ConfigEntry<int> Width, ConfigEntry<int> Height,
         ConfigEntry<int> Price, ConfigEntry<string> Trader, ConfigEntry<string> Colour,
         ConfigEntry<bool> SpecialSlot, ConfigEntry<int> LoyaltyLevel,
-        ConfigEntry<bool> SecureContainer);
+        ConfigEntry<bool> SecureContainer,
+        ConfigEntry<string> Payment, (ConfigEntry<string> Item, ConfigEntry<int> Amount)[] Barter)
+    {
+        public BarterList BarterNow => new(Barter.Select(b => new BarterItem(b.Item.Value, b.Amount.Value)));
+    }
 
     private readonly Dictionary<string, Rows> _rows = new();
 
     // The size, special slots and secure containers the game is using. It only gets new ones when it starts.
     private readonly Dictionary<string, PouchSettings> _inUse = new();
 
+    private static readonly AcceptableValueBase BarterChoices = new LongList(BarterGoods.Names);
+
+    /// <summary>A list that isn't written out in full above every setting that uses it in the .cfg file.</summary>
+    private sealed class LongList(string[] names) : AcceptableValueList<string>(names)
+    {
+        public override string ToDescriptionString() => $"# One of {AcceptableValues.Length} names. Pick one on the F12 page.";
+    }
+
     // How each setting on the page is put into config.json, and the ones waiting to be.
     private readonly Dictionary<ConfigEntryBase, (string Pouch, Func<PouchSettings, PouchSettings> Put)> _put = new();
     private readonly HashSet<ConfigEntryBase> _changed = new();
-    private readonly object _writing = new();
+    private readonly object _writing = new(); // Only one write at a time.
     private string _file;
     private Timer _timer;
-    private bool _loading;
+    private bool _loading; // Values are coming from config.json, so they don't have to be saved to it.
 
     public override void Load()
     {
@@ -57,7 +71,7 @@ public sealed class Plugin : BasePlugin
 
         try
         {
-            StyleMenu();
+            StyleMenu(problem => Log.LogWarning($"The F12 page may look wrong: {problem}"));
         }
         catch (Exception e)
         {
@@ -79,6 +93,8 @@ public sealed class Plugin : BasePlugin
             LiveText.Set(note, () => "Changes save by themselves. The headings on each pouch say what to do to see them. The same settings are in SIC, in the launcher, under Mod pages.");
         }
 
+        // Otherwise the whole .cfg file would be written again for every setting that is added or read.
+        Config.SaveOnConfigSet = false;
         var number = 1;
         foreach (var pouch in Pouches.All)
         {
@@ -87,6 +103,7 @@ public sealed class Plugin : BasePlugin
 
         if (!connected)
         {
+            SaveFromNowOn();
             Log.LogWarning($"Server mod not found at {folder}. The settings on the F12 page will have no effect.");
             return;
         }
@@ -100,8 +117,18 @@ public sealed class Plugin : BasePlugin
             Log.LogWarning($"Traders can take 20 seconds to show a change: {e.Message}");
         }
 
+        try
+        {
+            RedrawShelves();
+        }
+        catch (Exception e)
+        {
+            Log.LogWarning($"A trader may have to be opened twice to show a change: {e.Message}");
+        }
+
         // config.json decides, so edits made by hand show up here too.
         ReadFile();
+        SaveFromNowOn();
         foreach (var pouch in Pouches.All)
         {
             _inUse[pouch.Key] = Current(pouch);
@@ -130,6 +157,13 @@ public sealed class Plugin : BasePlugin
         Log.LogInfo($"Settings page ready. Saving to {_file}");
     }
 
+    // Writes the .cfg file once, now that every setting is in it, and then after each change.
+    private void SaveFromNowOn()
+    {
+        Config.Save();
+        Config.SaveOnConfigSet = true;
+    }
+
     // Kept apart, so that a game update that breaks it can't take the settings page with it.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void KeepPouchesClosed() => new Harmony(Guid).PatchAll(typeof(ClosedInSpecialSlots));
@@ -138,12 +172,18 @@ public sealed class Plugin : BasePlugin
     private static void RefreshTradersAfterChanges(string file)
     {
         FreshStock.ConfigFile = file;
-        new Harmony(Guid).PatchAll(typeof(FreshStock));
+        var harmony = new Harmony(Guid);
+        harmony.PatchAll(typeof(FreshStock));
+        harmony.PatchAll(typeof(FreshOnOpening));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void StyleMenu() => F12MenuStyle.Enable(new Harmony(Guid));
+    private static void RedrawShelves() => new Harmony(Guid).PatchAll(typeof(FreshShelf));
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void StyleMenu(Action<string> problem) => F12MenuStyle.Enable(new Harmony($"{Guid}.f12"), problem);
+
+    // Adds one pouch's settings to the page, with their text and how each of them is saved.
     private void Bind(string section, PouchType pouch)
     {
         var d = pouch.Default;
@@ -154,36 +194,46 @@ public sealed class Plugin : BasePlugin
 
         var rows = _rows[pouch.Key] = new Rows(
             Enabled: Config.Bind(section, "Enabled", d.Enabled, Live(
-                $"Sell pouches for {pouch.Holds}. Ones you own keep working when this is off.", 90)),
+                $"Sell pouches for {pouch.Holds}. Ones you own keep working when this is off.", 900)),
             OnlyOne: Config.Bind(section, "Only one variation", d.OnlyOneVariation, Live(
-                "Sell one texture instead of all of them. Pick it below.", 80)),
+                "Sell one texture instead of all of them. Pick it below.", 800)),
             Variation: Config.Bind(section, "Variation", d.Variation, Live(
-                "The texture to sell when Only one variation is on.", 70,
+                "The texture to sell when Only one variation is on.", 700,
                 new AcceptableValueList<string>(pouch.Variations))),
+            Payment: Config.Bind(section, "Payment", d.Payment, Live(
+                "What traders take for one: roubles, all of the barter items below, or either. With either, you choose when you buy.", 650,
+                new AcceptableValueList<string>(Payments.Names))),
             Price: Config.Bind(section, "Price", d.Price, Live(
-                "In roubles, for each pouch.", 60)),
+                "In roubles, for each pouch.", 640)),
+            Barter: [.. Enumerable.Range(0, BarterList.Slots).Select(slot => (
+                Config.Bind(section, $"Barter item {slot + 1}", d.Barter[slot].Item, Live(
+                    "Something the trader wants for each pouch, or None.", 629 - (2 * slot),
+                    BarterChoices)),
+                Config.Bind(section, $"Barter amount {slot + 1}", d.Barter[slot].Amount, Live(
+                    "How many of that item.", 628 - (2 * slot),
+                    new AcceptableValueRange<int>(1, BarterList.MaxAmount)))))],
             Trader: Config.Bind(section, "Trader", d.Trader, Live(
-                "Who sells them. Jaeger has to be unlocked first.", 50,
+                "Who sells them. Jaeger has to be unlocked first.", 500,
                 new AcceptableValueList<string>(Pouches.Traders))),
             LoyaltyLevel: Config.Bind(section, "Loyalty level", d.LoyaltyLevel, Live(
-                "The level you need with that trader to buy them.", 45,
+                "The level you need with that trader to buy them.", 450,
                 new AcceptableValueList<int>(Pouches.LoyaltyLevels))),
             SpecialSlot: Config.Bind(section, "Fits in special slots", d.SpecialSlot, Restart(
-                "On: pouch is allowed and kept on death. Off: pouch is not allowed. Take it out first.", 40)),
+                "On: pouch is allowed and kept on death. Off: pouch is not allowed. Take it out first.", 400)),
             SecureContainer: Config.Bind(section, "Fits in secure container", d.SecureContainer, Restart(
-                "On: pouch and its contents are allowed. Off: pouch not allowed, original game restrictions apply to loose items. Take out anything restricted first.", 35)),
+                "On: pouch and its contents are allowed. Off: pouch not allowed, original game restrictions apply to loose items. Take out anything restricted first.", 350)),
             Width: Config.Bind(section, "Width", d.Width, Restart(
-                "Slots across. Empty your pouches before making them smaller.", 30,
+                "Slots across. Empty your pouches before making them smaller.", 300,
                 new AcceptableValueRange<int>(1, Pouches.MaxWidth))),
             Height: Config.Bind(section, "Height", d.Height, Restart(
-                "Slots down. Empty your pouches before making them smaller.", 20,
+                "Slots down. Empty your pouches before making them smaller.", 200,
                 new AcceptableValueRange<int>(1, Pouches.MaxHeight))),
             Colour: Config.Bind(section, "Background colour", d.Colour, Restart(
-                "The pouch's background square in your stash.", 10,
+                "The pouch's background square in your stash.", 100,
                 new AcceptableValueList<string>(Pouches.ColourNames))));
 
         // The descriptions above are for any F12 menu. This is what BetterBepInEx shows instead, like the page in SIC.
-        LiveText.SetCard(section, pouch.Title, $"Holds {pouch.Holds}", 
+        LiveText.SetCard(section, pouch.Title, $"Holds {pouch.Holds}",
             () => rows.Colour.Value == "None" ? "#6F747C" : Pouches.Swatch(rows.Colour.Value)); // Its real grey can't be seen on this page.
         PouchSettings InUse() => _inUse.GetValueOrDefault(pouch.Key);
         string Slots() => $"{rows.Width.Value * rows.Height.Value} in total";
@@ -192,7 +242,16 @@ public sealed class Plugin : BasePlugin
         LiveText.Set(rows.OnlyOne, () => "Sell one texture instead of all of them");
         LiveText.Set(rows.Variation, () => rows.OnlyOne.Value ? "The only texture for sale" : "Turn on Only one variation to choose",
             applies: () => rows.OnlyOne.Value);
-        LiveText.Set(rows.Price, () => $"{rows.Price.Value.ToString("N0", CultureInfo.InvariantCulture)} roubles");
+        LiveText.Set(rows.Payment, () => Notes.Payment(rows.Payment.Value),
+            () => rows.Enabled.Value ? Notes.NoBarterItems(rows.Payment.Value, rows.BarterNow.Chosen.Any()) : null);
+        LiveText.Set(rows.Price, () => $"{rows.Price.Value.ToString("N0", CultureInfo.InvariantCulture)} roubles",
+            applies: () => Payments.TakesRoubles(rows.Payment.Value));
+        LiveText.SetList(new LiveText.PairList(
+            [.. rows.Barter.Select(b => ((ConfigEntryBase)b.Item, (ConfigEntryBase)b.Amount))],
+            () => Payments.TakesBarter(rows.Payment.Value),
+            line => rows.Barter[line].Item.Value != BarterGoods.None,
+            line => Payments.TakesBarter(rows.Payment.Value) && rows.Barter[line].Item.Value != BarterGoods.None
+                ? $"Trader wants {rows.Barter[line].Amount.Value} x {rows.Barter[line].Item.Value}" : "Not used"));
         LiveText.Set(rows.Trader, () => rows.Trader.Value == "Jaeger" ? "Jaeger has to be unlocked first" : "Who sells them");
         LiveText.Set(rows.LoyaltyLevel, () => "Needed to buy them");
         LiveText.Set(rows.SpecialSlot, () => Notes.SpecialSlot(rows.SpecialSlot.Value),
@@ -217,8 +276,24 @@ public sealed class Plugin : BasePlugin
         Put(rows.LoyaltyLevel, s => s with { LoyaltyLevel = rows.LoyaltyLevel.Value });
         Put(rows.SecureContainer, s => s with { SecureContainer = rows.SecureContainer.Value });
         Put(rows.SpecialSlot, s => s with { SpecialSlot = rows.SpecialSlot.Value });
+        Put(rows.Payment, s => s with { Payment = rows.Payment.Value });
+        for (var i = 0; i < rows.Barter.Length; i++)
+        {
+            var slot = i;
+            var (item, amount) = rows.Barter[slot];
+            item.SettingChanged += (_, _) =>
+            {
+                if (!_loading && item.Value == BarterGoods.None)
+                {
+                    amount.Value = 1; // It can't be seen or changed now, and the next item should not start with it.
+                }
+            };
+            Put(item, s => s with { Barter = s.Barter.With(slot, s.Barter[slot] with { Item = item.Value }) });
+            Put(amount, s => s with { Barter = s.Barter.With(slot, s.Barter[slot] with { Amount = amount.Value }) });
+        }
     }
 
+    // What the page shows for one pouch at the moment.
     private PouchSettings Current(PouchType pouch)
     {
         var settings = pouch.Default;
@@ -254,6 +329,11 @@ public sealed class Plugin : BasePlugin
                 rows.SpecialSlot.Value = s.SpecialSlot;
                 rows.SecureContainer.Value = s.SecureContainer;
                 rows.LoyaltyLevel.Value = s.LoyaltyLevel;
+                rows.Payment.Value = s.Payment;
+                for (var i = 0; i < rows.Barter.Length; i++)
+                {
+                    (rows.Barter[i].Item.Value, rows.Barter[i].Amount.Value) = (s.Barter[i].Item, s.Barter[i].Amount);
+                }
             }
         }
         catch (Exception e)
@@ -307,6 +387,7 @@ public sealed class Plugin : BasePlugin
         }
     }
 
+    // What is in config.json now, to put the changes in.
     private Dictionary<string, PouchSettings> ReadForWriting()
     {
         try

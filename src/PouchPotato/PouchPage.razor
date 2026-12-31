@@ -14,12 +14,40 @@
     .pp-card-text { flex: 1 1 auto; min-width: 0; }
     .pp-row { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 16px; align-items: center; min-height: 48px; padding: 6px 18px; border-bottom: 1px solid #1c1c21; }
     .pp-row:last-child { border-bottom: 0; }
+    .pp-barter { display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 8px; padding: 4px 18px 12px; border-bottom: 1px solid #1c1c21; }
+    .pp-barter-title { margin: 0; padding: 12px 18px 8px; font-size: 13px; font-weight: 600; }
+    .pp-unused { opacity: 0.55; }
+    .pp-barter .sic-input { width: 100%; color-scheme: dark; }
+    .pp-barter .sic-input:disabled { color: #6b6b73; }
+    .pp-card:has(.pp-pick-list) { overflow: visible; }
+    .pp-pick { position: relative; min-width: 0; }
+    .pp-pick-box { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; cursor: pointer; }
+    .pp-pick-box:disabled { cursor: default; }
+    .pp-pick-box > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pp-pick-box::after { content: ""; flex: 0 0 7px; height: 7px; margin: -4px 4px 0 0; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+    .pp-pick-away { position: fixed; inset: 0; z-index: 20; }
+    .pp-pick-list { position: absolute; z-index: 21; top: calc(100% + 4px); left: 0; width: calc(100% + 80px); box-sizing: border-box; padding: 8px 0 4px; border: 1px solid #52525b; border-radius: 8px; background: #0b0b0e; box-shadow: 0 12px 30px #000c; font-size: 13px; }
+    .pp-pick-list > .sic-input { display: block; width: calc(100% - 16px); margin: 0 8px 6px; scroll-margin: 60px 0 440px; }
+    .pp-pick-lines { max-height: 360px; overflow-y: auto; color-scheme: dark; }
+    .pp-pick-lines button { display: block; width: 100%; padding: 5px 14px; border: 0; background: none; color: #d4d4d8; font: inherit; text-align: left; cursor: pointer; }
+    .pp-pick-lines button:hover, .pp-pick-lines button:focus-visible { outline: 0; background: #1f1f25; color: #fff; }
+    .pp-pick-lines .pp-pick-1 { padding-left: 32px; }
+    .pp-pick-lines .pp-pick-2 { padding-left: 46px; }
+    .pp-pick-lines .pp-pick-chosen { background: #27272a; color: #fff; font-weight: 700; }
+    .pp-pick-lines .pp-pick-category { position: relative; padding-left: 32px; }
+    .pp-pick-category::before { content: ""; position: absolute; left: 14px; top: 10px; width: 5px; height: 5px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+    .pp-pick-category[aria-expanded=true] { color: #fff; font-weight: 700; }
+    .pp-pick-category[aria-expanded=true]::before { top: 8px; transform: rotate(45deg); }
+    .pp-pick-category > span { float: right; color: #a1a1aa; font-weight: 400; }
+    .pp-pick-heading { margin: 0; padding: 9px 14px 4px; color: #f4f4f5; font-weight: 700; }
+    .pp-pick-heading > span, .pp-pick mark { color: #facc15; }
+    .pp-pick mark { background: none; font-weight: 700; }
     .pp-row:has(> .sic-switch) { grid-template-columns: minmax(0, 1fr) auto; }
     .pp-when { margin: 0; padding: 11px 18px; border-bottom: 1px solid #1c1c21; background: #0e0e12; color: #86efac; font-size: 14px; font-weight: 800; }
     .pp-when-restart { color: #fde68a; }
     .pp-label { font-size: 13px; font-weight: 600; }
     .pp-note { display: block; color: #a1a1aa; font-size: 12px; font-weight: 400; }
-    .pp-off .pp-row { opacity: 0.55; }
+    .pp-off .pp-row, .pp-off .pp-barter-title, .pp-off .pp-barter:not(:has(.pp-pick-list)) { opacity: 0.55; }
     .pp-row .sic-input { width: 100%; color-scheme: dark; }
     .pp-row .sic-switch { justify-self: end; }
     .pp-row select.sic-input { cursor: pointer; }
@@ -57,6 +85,7 @@
                 var form = _forms[pouch.Key];
                 var saved = _saved[pouch.Key];
                 var id = "pp-" + pouch.Key;
+                var takesBarter = Payments.TakesBarter(form.Payment);
                 <section @key="pouch.Key" class="@CardClass(form, saved)" aria-labelledby="@id">
                     <div class="pp-card-head">
                         <div class="pp-card-text">
@@ -93,9 +122,36 @@
                     </div>
 
                     <div class="pp-row">
+                        <label class="pp-label" for="@(id + "-payment")">Payment<span class="pp-note">@Notes.Payment(form.Payment)</span></label>
+                        <select id="@(id + "-payment")" class="sic-input" value="@form.Payment" @onchange="e => Change(() => form.Payment = Text(e))">
+                            @foreach (var name in Payments.Names)
+                            {
+                                <option value="@name">@name</option>
+                            }
+                        </select>
+                    </div>
+                    @if (form.Enabled && Notes.NoBarterItems(form.Payment, form.Barter.Any(b => b.Item != BarterGoods.None)) is { } noBarterItems)
+                    {
+                        <p class="pp-warning">@noBarterItems</p>
+                    }
+
+                    <div class="pp-row">
                         <label class="pp-label" for="@(id + "-price")">Price<span class="pp-note">@PriceText(form)</span></label>
-                        <input id="@(id + "-price")" type="number" min="1" max="@Pouches.MaxPrice" class="@InputClass(form.Price, Pouches.MaxPrice)"
+                        <input id="@(id + "-price")" type="number" min="1" max="@Pouches.MaxPrice" class="@InputClass(form.Price, Pouches.MaxPrice)" disabled="@(!Payments.TakesRoubles(form.Payment))"
                                value="@form.Price" @oninput="e => Change(() => form.Price = Text(e))" />
+                    </div>
+
+                    <p class="@(takesBarter ? "pp-barter-title" : "pp-barter-title pp-unused")">Barter items<span class="pp-note">@(takesBarter ? "All of these for one pouch" : "Not used")</span></p>
+                    <div class="pp-barter">
+                        @for (var i = 0; i < BarterList.Slots; i++)
+                        {
+                            var box = form.Barter[i];
+                            var number = i + 1;
+                            <SicBarterList Value="@box.Item" Label="@($"{pouch.Title}: barter item {number}")" Disabled="@(!takesBarter)"
+                                           IsOffered="name => !form.IsTaken(name, box)" Picked="item => Change(() => box.Choose(item))" />
+                            <input type="number" min="1" max="@BarterList.MaxAmount" class="@InputClass(box.Amount, BarterList.MaxAmount)" value="@box.Amount" disabled="@(!takesBarter || box.Item == BarterGoods.None)"
+                                   aria-label="@($"{pouch.Title}: barter amount {number}")" @oninput="e => Change(() => box.Amount = Text(e))" />
+                        }
                     </div>
 
                     <div class="pp-row">
@@ -266,6 +322,11 @@
         }
 
         _saved = settings;
+        foreach (var (key, form) in _forms)
+        {
+            form.Set(settings[key]); // An item that got in twice, once from here and once from F12, is one line now.
+        }
+
         var needsGameRestart = settings.Any(s => (s.Value.Width, s.Value.Height, s.Value.Colour, s.Value.SpecialSlot, s.Value.SecureContainer)
             != (before[s.Key].Width, before[s.Key].Height, before[s.Key].Colour, before[s.Key].SpecialSlot, before[s.Key].SecureContainer));
         _message = needsGameRestart

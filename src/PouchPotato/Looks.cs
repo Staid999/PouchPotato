@@ -4,11 +4,16 @@ namespace PouchPotato;
 
 /// <summary>One look of one pouch. Never change an ID: pouches in players' stashes are saved under it.</summary>
 public sealed record Look(
-    string PouchId, string GridId, string OfferId, string ItemName, string Name, string Description, string Bundle);
+    string PouchId, string GridId, string OfferId, string ItemName, string Name, string Description, string Bundle)
+{
+    /// <summary>The offer for barter items, beside the one for roubles. The other three IDs end in 1, 2 and 3.</summary>
+    public string BarterOfferId => OfferId[..^1] + "4";
+}
 
 /// <summary>Every look of every pouch, with the IDs and bundles they had as separate mods.</summary>
 public static class Looks
 {
+    /// <summary>By the pouch's key in config.json, in the same order as its variations in Settings.cs.</summary>
     public static readonly IReadOnlyDictionary<string, Look[]> ByPouch = new Dictionary<string, Look[]>
     {
         ["magazines"] =

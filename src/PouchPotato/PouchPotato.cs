@@ -20,7 +20,7 @@ public record ModMetadata : IModMetadata, IModBlazorMetadata
     public string Name { get; init; } = "Pouch Potato";
     public string Author { get; init; } = "PouchPotato";
     public List<string>? Contributors { get; init; }
-    public SemanticVersioning.Version Version { get; init; } = new("1.1.0-alpha.1");
+    public SemanticVersioning.Version Version { get; init; } = new("1.1.0-alpha.2");
     public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.0");
     public List<string>? Incompatibilities { get; init; }
     public Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; }
@@ -270,6 +270,7 @@ public class PouchService(
         }
     }
 
+    // Runs a few times a second, so it only looks at the file's time unless that is new.
     private void ReadIfChanged()
     {
         lock (_gate)
@@ -296,12 +297,20 @@ public class PouchService(
         }
     }
 
+    // With only one variation on, that is just the chosen one.
     private static bool IsForSale(PouchType pouch, Look look, PouchSettings s) =>
-        s.Enabled && (!s.OnlyOneVariation || look == Looks.ByPouch[pouch.Key][Array.IndexOf(pouch.Variations, s.Variation)]);
+        s.IsSold && (!s.OnlyOneVariation || look == Looks.ByPouch[pouch.Key][Array.IndexOf(pouch.Variations, s.Variation)]);
 
-    private static string Describe(PouchType pouch, PouchSettings s) => !s.Enabled
+    private static string Describe(PouchType pouch, PouchSettings s) => !s.IsSold
         ? $"{pouch.Title}: off. Not for sale, but any you already own keep working."
-        : $"{pouch.Title}: {(s.OnlyOneVariation ? $"only {s.Variation}" : $"{pouch.Variations.Length} variations")}, {s.Width}x{s.Height} ({s.Width * s.Height} slots), {s.Price} roubles each at {s.Trader} LL{s.LoyaltyLevel}{(s.SpecialSlot ? ", fits in special slots" : "")}";
+        : $"{pouch.Title}: {(s.OnlyOneVariation ? $"only {s.Variation}" : $"{pouch.Variations.Length} variations")}, {s.Width}x{s.Height} ({s.Width * s.Height} slots), {Cost(s)} at {s.Trader} LL{s.LoyaltyLevel}{(s.SpecialSlot ? ", fits in special slots" : "")}";
+
+    // For the log, like "2000000 roubles each or 2 x Bolts".
+    private static string Cost(PouchSettings s) => string.Join(" or ", new[]
+    {
+        Payments.TakesRoubles(s.Payment) ? $"{s.Price} roubles each" : null,
+        Payments.TakesBarter(s.Payment) && s.Barter.Chosen.Any() ? s.Barter.ToString() : null,
+    }.Where(cost => cost is not null));
 
     // Pouches and variations that are not for sale are still created. Without them, the ones players own would leave their stash.
     private bool Create(Look look, Contents contents, PouchSettings s, bool forSale)
@@ -356,6 +365,7 @@ public class PouchService(
         return result.Success;
     }
 
+    // What a pouch accepts, with the lists of the game's own case for those items added.
     private GridFilter FilterFor(Contents contents)
     {
         var allowed = contents.Allowed.Select(id => (MongoId)id).ToHashSet();
@@ -629,12 +639,24 @@ public class PouchService(
             return;
         }
 
+        // Each way to buy is an offer of its own, the way the game does it.
+        var offers = new List<(string Id, string Pouch, List<BarterScheme> Cost)>();
+        if (Payments.TakesRoubles(s.Payment))
+        {
+            offers.AddRange(looks.Select(l => (l.OfferId, l.PouchId, new List<BarterScheme> { new() { Count = s.Price, Template = Roubles } })));
+        }
+
+        if (Payments.TakesBarter(s.Payment) && BarterCost(pouch, s) is { Count: > 0 } items)
+        {
+            offers.AddRange(looks.Select(l => (l.BarterOfferId, l.PouchId, items.Select(i => new BarterScheme { Count = i.Amount, Template = i.Id }).ToList())));
+        }
+
         var prices = new Dictionary<MongoId, List<List<BarterScheme>>>(assort.BarterScheme);
         var levels = new Dictionary<MongoId, int>(assort.LoyalLevelItems);
-        foreach (var look in looks)
+        foreach (var offer in offers)
         {
-            prices[look.OfferId] = [[new BarterScheme { Count = s.Price, Template = Roubles }]];
-            levels[look.OfferId] = s.LoyaltyLevel;
+            prices[offer.Id] = [offer.Cost];
+            levels[offer.Id] = s.LoyaltyLevel;
         }
 
         // Prices first: an offer without a price would be an error, a price without an offer is not.
@@ -643,10 +665,10 @@ public class PouchService(
         assort.Items =
         [
             .. assort.Items,
-            .. looks.Select(look => new Item
+            .. offers.Select(offer => new Item
             {
-                Id = look.OfferId,
-                Template = look.PouchId,
+                Id = offer.Id,
+                Template = offer.Pouch,
                 ParentId = "hideout",
                 SlotId = "hideout",
                 Upd = new Upd { UnlimitedCount = true, StackObjectsCount = 999999 },
@@ -655,6 +677,28 @@ public class PouchService(
         RefreshFlea(trader);
     }
 
+    // Empty if there is nothing to swap for, or if one of the items can't be found.
+    private List<(string Id, int Amount)> BarterCost(PouchType pouch, PouchSettings s)
+    {
+        var cost = new List<(string Id, int Amount)>();
+        foreach (var (item, amount) in s.Barter.Chosen)
+        {
+            var id = BarterGoods.IdOf(item);
+            if (templates.Items.ContainsKey(id))
+            {
+                cost.Add((id, amount));
+                continue;
+            }
+
+            // Leaving it out would make the pouch cheaper than the player asked for.
+            logger.Error($"[Pouch Potato] {pouch.Title}: {item} is not in this version of the game, so these pouches are not sold for barter items.");
+            return [];
+        }
+
+        return cost;
+    }
+
+    // Takes away both offers of every look.
     private void StopSelling(PouchType pouch, string traderName)
     {
         if (traders.GetValueOrDefault(TraderIds[traderName]) is not { Assort: { } assort } trader)
@@ -662,7 +706,7 @@ public class PouchService(
             return;
         }
 
-        var offers = Looks.ByPouch[pouch.Key].Select(l => (MongoId)l.OfferId).ToHashSet();
+        var offers = Looks.ByPouch[pouch.Key].SelectMany(l => new MongoId[] { l.OfferId, l.BarterOfferId }).ToHashSet();
         assort.Items = assort.Items.Where(i => !offers.Contains(i.Id)).ToList();
         assort.BarterScheme = assort.BarterScheme.Where(b => !offers.Contains(b.Key)).ToDictionary(b => b.Key, b => b.Value);
         assort.LoyalLevelItems = assort.LoyalLevelItems.Where(l => !offers.Contains(l.Key)).ToDictionary(l => l.Key, l => l.Value);

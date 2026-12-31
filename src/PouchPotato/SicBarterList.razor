@@ -1,0 +1,123 @@
+@using Microsoft.JSInterop
+@* One barter item: a box with its name, and a list to pick another. Like a drop-down, with a search box and categories that open. *@
+<div class="pp-pick">
+    <button type="button" class="sic-input pp-pick-box" disabled="@Disabled" aria-haspopup="true" aria-expanded="@(_menu is null ? "false" : "true")"
+            aria-label="@($"{Label}: {Value}")" @ref="_box" @onclick="Open">
+        <span>@Value</span>
+    </button>
+    @if (_menu is not null)
+    {
+        <div class="pp-pick-away" @onclick="Close"></div>
+        <div class="pp-pick-list" @onkeydown="CloseOnEscape">
+            @* Nothing is written back to it: that would undo letters typed in the meantime. *@
+            <input class="sic-input" type="text" autocomplete="off" placeholder="Search" aria-label="@($"{Label}: search")" @ref="_search"
+                   @oninput="SearchFor" @onkeydown="PickOnEnter" />
+            <div class="pp-pick-lines">
+                @foreach (var line in _menu.Lines(IsOffered))
+                {
+                    switch (line.Kind)
+                    {
+                        case BarterMenu.Kind.Category:
+                            <button type="button" class="pp-pick-category" aria-expanded="@(line.IsOpen ? "true" : "false")" @onclick="() => _menu?.Toggle(line.Text)">
+                                @line.Text<span>@line.Count</span>
+                            </button>
+                            break;
+                        case BarterMenu.Kind.Item when line.Text == Value:
+                            <button type="button" class="@($"pp-pick-item pp-pick-{line.Indent} pp-pick-chosen")" @ref="_chosen" @onclick="() => Pick(line.Text)">@Marked(line.Text)</button>
+                            break;
+                        case BarterMenu.Kind.Item:
+                            <button type="button" class="@($"pp-pick-item pp-pick-{line.Indent}")" @onclick="() => Pick(line.Text)">@Marked(line.Text)</button>
+                            break;
+                        case BarterMenu.Kind.Heading when line.Before.Length > 0:
+                            <p class="pp-pick-heading"><span>@line.Before</span> &gt; @line.Text</p>
+                            break;
+                        case BarterMenu.Kind.Heading:
+                            <p class="pp-pick-heading"><span>@line.Text</span></p>
+                            break;
+                        default:
+                            <p class="pp-pick-heading">@line.Text</p>
+                            break;
+                    }
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private BarterMenu? _menu; // Null while the list is closed.
+    private bool _justOpened;
+    private ElementReference _box, _search, _chosen;
+
+    /// <summary>The item in the box, or None.</summary>
+    [Parameter, EditorRequired] public string Value { get; set; } = BarterGoods.None;
+
+    /// <summary>What a screen reader calls it.</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>False leaves an item out of the list.</summary>
+    [Parameter, EditorRequired] public Func<string, bool> IsOffered { get; set; } = _ => true;
+
+    /// <summary>Raised with the item that was clicked.</summary>
+    [Parameter, EditorRequired] public EventCallback<string> Picked { get; set; }
+
+    private void Open() => (_menu, _justOpened) = (new BarterMenu(Value), true);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_justOpened)
+        {
+            _justOpened = false;
+            await Focus(_chosen); // Scrolls to it.
+            await Focus(_search);
+        }
+    }
+
+    // The page and the server are never exactly in step. A key or click from just before the list closed can still come in after
+    // it, and what should get the focus can be gone by then. Neither may stop the page.
+    private static async Task Focus(ElementReference element)
+    {
+        try
+        {
+            await element.FocusAsync();
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private void SearchFor(ChangeEventArgs e)
+    {
+        if (_menu is not null)
+        {
+            _menu.Search = e.Value?.ToString() ?? "";
+        }
+    }
+
+    private Task Close()
+    {
+        _menu = null;
+        return Focus(_box);
+    }
+
+    private async Task Pick(string item)
+    {
+        if (_menu is not null)
+        {
+            _menu = null;
+            await Picked.InvokeAsync(item);
+            await Focus(_box);
+        }
+    }
+
+    private Task CloseOnEscape(KeyboardEventArgs e) => e.Key == "Escape" ? Close() : Task.CompletedTask;
+
+    private Task PickOnEnter(KeyboardEventArgs e) =>
+        e.Key == "Enter" && _menu?.FirstFound(IsOffered) is { } item ? Pick(item) : Task.CompletedTask;
+
+    // The name, with the letters that match the search highlighted.
+    private RenderFragment Marked(string name) =>
+        @<text>@foreach (var (text, isMatch) in _menu!.Pieces(name)) { if (isMatch) { <mark>@text</mark> } else { @text } }</text>;
+}
