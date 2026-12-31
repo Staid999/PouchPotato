@@ -50,7 +50,9 @@ game restart. For everything else, reopen the trader.
 
 - SPT 5.0.x
 
-The F12 page needs Configuration Manager.
+## Optional
+
+- **[BetterBepInEx](https://sp-mod.com/mod/3207/better-bepinex):** gives you the F12 page in the picture, with a search for barter items. Without it, the mod uses SPT's standard F12 menu (Configuration Manager), which has all the same settings.
 
 ## Installation
 
