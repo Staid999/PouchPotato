@@ -20,7 +20,7 @@ using Timer = System.Threading.Timer;
 /// <summary>
 /// Puts the mod's settings on the F12 page. It edits config.json in the server mod's folder. The server watches that file, and SIC edits it too.
 /// </summary>
-[BepInPlugin(Guid, "Pouch Potato", "1.1.0-alpha.2")]
+[BepInPlugin(Guid, "Pouch Potato", "1.1.0")]
 [BepInDependency(F12MenuStyle.MenuGuid, BepInDependency.DependencyFlags.SoftDependency)] // Only so that it loads first.
 public sealed class Plugin : BasePlugin
 {
