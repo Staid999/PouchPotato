@@ -3,8 +3,14 @@
 A set of S I C C sized pouches for SPT 5.0, each for one kind of item and with several textures to choose from.
 Everything can be changed in the game or in the launcher.
 
+## Every Pouch and Texture
 ![Every pouch and texture](image/PouchPotato.webp)
-![Every pouch and texture](image/SICLauncherConfig.webp)
+
+## SIC Configuration
+![The settings page in SIC](image/SICLauncherConfig.webp)
+
+## F12 Configuration Example
+![The settings page in F12](image/F12ConfigurationExample.webp)
 
 ## Features
 
