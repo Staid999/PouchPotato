@@ -1,4 +1,4 @@
-Pouch Potato 1.0.0, for SPT 5.0.x
+Pouch Potato 1.1.0, for SPT 5.0.x
 
 A set of pouches in one mod, each with several textures to choose from:
 
@@ -40,8 +40,11 @@ Each pouch has:
   Only one variation  sell one texture instead of all of them (off by default)
   Variation           which texture that is
   Special slots       lets it go in the special slots beside your pockets (on by default)
+  Secure container    lets it, and what it holds, go in secure containers (on by default)
   Width, Height       up to 14 wide and 20 tall
+  Payment             Roubles, Barter items, or Roubles or barter (Roubles by default)
   Price               in roubles
+  Barter items        up to five different ones, each with an amount from 1 to 100
   Trader              Prapor, Therapist, Skier, Peacekeeper, Mechanic, Ragman or Jaeger
   Loyalty level       the level you need with that trader to buy them, 1 to 4
   Background colour   Blue, Red, Orange, Olive, Green, Violet, Black or None (plain)
@@ -50,9 +53,9 @@ The settings are also in SIC under Configs, Mods, Pouch Potato. That page has no
 menus, so the choices are listed under each box and you type the one you want.
 
 WHEN CHANGES SHOW UP
-You never need to restart the server. The page says which is which.
-  For sale, trader, level, price    within a second. Reopen the trader to see it.
-  Size, colour, special slots       after you restart the game.
+You never need to restart the server. The headings on each pouch say what to do instead.
+Reopen the trader: enabled, variation, payment, price, barter items, trader and loyalty level.
+Restart the game: special slots, secure container, size and background colour.
 On the Configs page, "Apply now" lasts until the server stops. "Save" keeps it.
 The F12 page reads the settings when the game starts, so changes made in SIC show there
 the next time you start the game.
@@ -60,10 +63,24 @@ the next time you start the game.
 Pouches you already own always keep working, even if you stop selling them.
 Empty your pouches before making them smaller.
 
+BARTER
+Traders can take roubles for a pouch, barter items, or either. With "Roubles or barter", the
+trader has two offers for each pouch, and you pick one. The trader wants everything in the list
+for each pouch, not just one of the items. Leave a slot as None to not use it.
+You can pick any barter item, food or drink that can be sold on the flea market, and Physical
+Bitcoin. Dogtags, posters and quest items are not in the list. Click a category to open it, or type
+part of a name in the search box.
+If a pouch is sold for barter items only, pick at least one. Until then it is not for sale.
+
 SECURE CONTAINER
-Every pouch fits in every secure container, empty or full. For that to work, the things pouches
-hold can go straight in as well: ammo and ammo packs, magazines (loaded or not), attachments,
-grenades, armour plates, meds, food and drink. Restart the server and the game after installing.
+Every pouch fits in every secure container, empty or full. For that to work, the things a pouch
+holds can go straight in as well: ammo and ammo packs, magazines (loaded or not), attachments,
+grenades, armour plates, meds, food and drink.
+Each pouch has a switch for this. Off keeps that pouch out, and the original game restrictions
+apply to loose items again. Before you turn it off, take the pouch out of your secure container, and
+any loose items the original game restricts.
+If another mod removes the secure container's filters (SVM and Not So Secure Container can), loose
+items go in whatever you pick here.
 
 SPECIAL SLOTS
 On by default. If you used an earlier build, it is turned on for you once, the first time the

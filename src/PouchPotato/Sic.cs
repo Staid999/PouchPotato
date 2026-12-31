@@ -43,7 +43,8 @@ public sealed class SicSettings(PouchService pouches) : IConfigEditorConfigProvi
 
 /// <summary>
 /// The page as SIC draws it: a section for each pouch, switches for bools and text boxes for the rest. It has no
-/// drop-downs, so the choices are listed under the box. Those lists are only there to be read.
+/// drop-downs or descriptions, so the choices are listed under the box, and what a switch does under the switch.
+/// Those lists are only there to be read.
 /// </summary>
 public sealed class SicPage
 {
@@ -92,13 +93,34 @@ public sealed class SicPage
             section.Variations = [.. pouch.Variations];
             section.Width = s.Width;
             section.Height = s.Height;
+            section.Payment = s.Payment;
+            section.PaymentChoices = [.. Payments.Names];
             section.Price = s.Price;
+            (section.BarterItem1, section.BarterAmount1) = (s.Barter[0].Item, s.Barter[0].Amount);
+            (section.BarterItem2, section.BarterAmount2) = (s.Barter[1].Item, s.Barter[1].Amount);
+            (section.BarterItem3, section.BarterAmount3) = (s.Barter[2].Item, s.Barter[2].Amount);
+            (section.BarterItem4, section.BarterAmount4) = (s.Barter[3].Item, s.Barter[3].Amount);
+            (section.BarterItem5, section.BarterAmount5) = (s.Barter[4].Item, s.Barter[4].Amount);
+            section.BarterItems = [.. BarterGoods.Names];
             section.Trader = s.Trader;
             section.Traders = [.. Pouches.Traders];
             section.LoyaltyLevel = s.LoyaltyLevel;
             section.Colour = s.Colour;
             section.Colours = [.. Pouches.ColourNames];
             section.SpecialSlot = s.SpecialSlot;
+            section.SpecialSlotText =
+            [
+                "On: pouch is allowed and kept on death",
+                "Off: pouch is not allowed",
+                "Before turning it off: take these pouches out of your special slots",
+            ];
+            section.SecureContainer = s.SecureContainer;
+            section.SecureContainerText =
+            [
+                "On: pouch and its contents are allowed",
+                "Off: pouch not allowed, original game restrictions apply",
+                "Before turning it off: take these pouches out, and any loose items the original game restricts",
+            ];
         }
 
         return this;
@@ -123,7 +145,22 @@ public sealed class SicPage
                 Choice("trader", s.Trader, now.Trader, Pouches.Traders),
                 Choice("background colour", s.Colour is null ? null : Pouches.PlainColour(s.Colour), now.Colour, Pouches.ColourNames),
                 s.SpecialSlot ?? now.SpecialSlot,
-                Number("loyalty level", s.LoyaltyLevel, now.LoyaltyLevel, Pouches.MaxLoyaltyLevel));
+                Number("loyalty level", s.LoyaltyLevel, now.LoyaltyLevel, Pouches.MaxLoyaltyLevel),
+                s.SecureContainer ?? now.SecureContainer,
+                Choice("way to pay", s.Payment, now.Payment, Payments.Names),
+                new BarterList(
+                [
+                    Barter(0, s.BarterItem1, s.BarterAmount1),
+                    Barter(1, s.BarterItem2, s.BarterAmount2),
+                    Barter(2, s.BarterItem3, s.BarterAmount3),
+                    Barter(3, s.BarterItem4, s.BarterAmount4),
+                    Barter(4, s.BarterItem5, s.BarterAmount5),
+                ]));
+
+            // Clearing the box is the same as typing None.
+            BarterItem Barter(int slot, string? item, int? amount) => new(
+                Choice($"barter item {slot + 1}", item?.Trim() == "" ? BarterGoods.None : item, now.Barter[slot].Item, BarterGoods.Names),
+                Number($"barter amount {slot + 1}", amount, now.Barter[slot].Amount, BarterList.MaxAmount));
 
             string Choice(string what, string? typed, string fallback, string[] allowed)
             {
@@ -135,7 +172,9 @@ public sealed class SicPage
                 var match = allowed.FirstOrDefault(a => a.Equals(typed.Trim(), StringComparison.OrdinalIgnoreCase));
                 if (match is null)
                 {
-                    problems.Add($"{pouch.Title}: \"{typed}\" is not a {what}. Choose from: {string.Join(" / ", allowed)}.");
+                    problems.Add(allowed.Length > 20
+                        ? $"{pouch.Title}: \"{typed}\" can't be used for {what}. Copy a name from the list of choices."
+                        : $"{pouch.Title}: \"{typed}\" is not a {what}. Choose from: {string.Join(" / ", allowed)}.");
                 }
 
                 return match ?? fallback;
@@ -173,8 +212,47 @@ public sealed class SicPouch
     [JsonPropertyName("variationsToChooseFrom")]
     public List<string> Variations { get; set; } = [];
 
+    [JsonPropertyName("payment")]
+    public string? Payment { get; set; }
+
+    [JsonPropertyName("paymentToChooseFrom")]
+    public List<string> PaymentChoices { get; set; } = [];
+
     [JsonPropertyName("price")]
     public int? Price { get; set; }
+
+    [JsonPropertyName("barterItem1")]
+    public string? BarterItem1 { get; set; }
+
+    [JsonPropertyName("barterAmount1")]
+    public int? BarterAmount1 { get; set; }
+
+    [JsonPropertyName("barterItem2")]
+    public string? BarterItem2 { get; set; }
+
+    [JsonPropertyName("barterAmount2")]
+    public int? BarterAmount2 { get; set; }
+
+    [JsonPropertyName("barterItem3")]
+    public string? BarterItem3 { get; set; }
+
+    [JsonPropertyName("barterAmount3")]
+    public int? BarterAmount3 { get; set; }
+
+    [JsonPropertyName("barterItem4")]
+    public string? BarterItem4 { get; set; }
+
+    [JsonPropertyName("barterAmount4")]
+    public int? BarterAmount4 { get; set; }
+
+    [JsonPropertyName("barterItem5")]
+    public string? BarterItem5 { get; set; }
+
+    [JsonPropertyName("barterAmount5")]
+    public int? BarterAmount5 { get; set; }
+
+    [JsonPropertyName("barterItemsToChooseFrom")]
+    public List<string> BarterItems { get; set; } = [];
 
     [JsonPropertyName("trader")]
     public string? Trader { get; set; }
@@ -187,6 +265,16 @@ public sealed class SicPouch
 
     [JsonPropertyName("fits in special slots (restart the game)")]
     public bool? SpecialSlot { get; set; }
+
+    // SIC shows a name as it is, with nothing under it, when only its first letter is a capital.
+    [JsonPropertyName("Special slots: on and off explained")]
+    public List<string> SpecialSlotText { get; set; } = [];
+
+    [JsonPropertyName("fits in secure container (restart the game)")]
+    public bool? SecureContainer { get; set; }
+
+    [JsonPropertyName("Secure container: on and off explained")]
+    public List<string> SecureContainerText { get; set; } = [];
 
     [JsonPropertyName("width (restart the game)")]
     public int? Width { get; set; }

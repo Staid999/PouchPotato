@@ -20,7 +20,7 @@ public record ModMetadata : IModMetadata, IModBlazorMetadata
     public string Name { get; init; } = "Pouch Potato";
     public string Author { get; init; } = "PouchPotato";
     public List<string>? Contributors { get; init; }
-    public SemanticVersioning.Version Version { get; init; } = new("1.0.0");
+    public SemanticVersioning.Version Version { get; init; } = new("1.1.0");
     public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.0");
     public List<string>? Incompatibilities { get; init; }
     public Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; }
@@ -51,7 +51,7 @@ public class PouchPotatoLate(PouchService pouches) : IOnLoad
     public Task OnLoadAsync(CancellationToken cancellationToken)
     {
         pouches.SetSpecialSlots();
-        pouches.OpenSecureContainers();
+        pouches.SetSecureContainers();
         return Task.CompletedTask;
     }
 }
@@ -72,6 +72,7 @@ public class PouchService(
     private const string Roubles = "5449016a4bdc2d6f028b456f";
     private const string PlateCase = "67600929bd0a0549d70993f6";
     private const string AmmoBoxes = "543be5cb4bdc2deb348b4568";
+    private const string Anything = "54009119af1c881c07000029"; // The category that every item is in.
 
     /// <summary>What a pouch accepts. With a source case, it also accepts whatever that case does on this server.</summary>
     private sealed record Contents(string ShortName, string OldMod, string[] Allowed, string[] Excluded, string? SourceCase = null);
@@ -110,6 +111,9 @@ public class PouchService(
     // Pouches this mod added. One that a separate mod already provides is left alone.
     private readonly HashSet<string> _mine = [];
     private Dictionary<string, PouchSettings> _settings = SettingsFile.Defaults();
+
+    // What each secure container accepted before this mod changed it, and the list this mod put there instead.
+    private readonly Dictionary<GridProperties, (List<GridFilter> Before, List<GridFilter>? Ours)> _secureRules = new(ReferenceEqualityComparer.Instance);
     private DateTime _lastChange;
     private Timer? _watch;
 
@@ -205,6 +209,11 @@ public class PouchService(
             }
 
             SetSpecialSlots();
+            if (_secureRules.Count > 0 && Pouches.All.Any(p => before[p.Key].SecureContainer != settings[p.Key].SecureContainer))
+            {
+                SetSecureContainers();
+            }
+
             Changed?.Invoke();
         }
     }
@@ -261,6 +270,7 @@ public class PouchService(
         }
     }
 
+    // Runs a few times a second, so it only looks at the file's time unless that is new.
     private void ReadIfChanged()
     {
         lock (_gate)
@@ -287,12 +297,20 @@ public class PouchService(
         }
     }
 
+    // With only one variation on, that is just the chosen one.
     private static bool IsForSale(PouchType pouch, Look look, PouchSettings s) =>
-        s.Enabled && (!s.OnlyOneVariation || look == Looks.ByPouch[pouch.Key][Array.IndexOf(pouch.Variations, s.Variation)]);
+        s.IsSold && (!s.OnlyOneVariation || look == Looks.ByPouch[pouch.Key][Array.IndexOf(pouch.Variations, s.Variation)]);
 
-    private static string Describe(PouchType pouch, PouchSettings s) => !s.Enabled
+    private static string Describe(PouchType pouch, PouchSettings s) => !s.IsSold
         ? $"{pouch.Title}: off. Not for sale, but any you already own keep working."
-        : $"{pouch.Title}: {(s.OnlyOneVariation ? $"only {s.Variation}" : $"{pouch.Variations.Length} variations")}, {s.Width}x{s.Height} ({s.Width * s.Height} slots), {s.Price} roubles each at {s.Trader} LL{s.LoyaltyLevel}{(s.SpecialSlot ? ", fits in special slots" : "")}";
+        : $"{pouch.Title}: {(s.OnlyOneVariation ? $"only {s.Variation}" : $"{pouch.Variations.Length} variations")}, {s.Width}x{s.Height} ({s.Width * s.Height} slots), {Cost(s)} at {s.Trader} LL{s.LoyaltyLevel}{(s.SpecialSlot ? ", fits in special slots" : "")}";
+
+    // For the log, like "2000000 roubles each or 2 x Bolts".
+    private static string Cost(PouchSettings s) => string.Join(" or ", new[]
+    {
+        Payments.TakesRoubles(s.Payment) ? $"{s.Price} roubles each" : null,
+        Payments.TakesBarter(s.Payment) && s.Barter.Chosen.Any() ? s.Barter.ToString() : null,
+    }.Where(cost => cost is not null));
 
     // Pouches and variations that are not for sale are still created. Without them, the ones players own would leave their stash.
     private bool Create(Look look, Contents contents, PouchSettings s, bool forSale)
@@ -347,6 +365,7 @@ public class PouchService(
         return result.Success;
     }
 
+    // What a pouch accepts, with the lists of the game's own case for those items added.
     private GridFilter FilterFor(Contents contents)
     {
         var allowed = contents.Allowed.Select(id => (MongoId)id).ToHashSet();
@@ -416,16 +435,20 @@ public class PouchService(
         }
     }
 
-    // The pouches can go in secure containers, and anywhere else that names the S I C C pouch.
+    // The pouches can go anywhere that names the S I C C pouch. Secure containers have a setting, so not those.
     private void AllowInContainers(List<Look> looks)
     {
         foreach (var item in templates.Items.Values)
         {
-            var secure = item.Parent.ToString() == SecureContainer;
+            if (item.Parent.ToString() == SecureContainer)
+            {
+                continue;
+            }
+
             foreach (var filter in FiltersOf(item))
             {
                 // An empty allow list means "anything", so it must stay empty.
-                if (filter.Filter is { Count: > 0 } allowed && (secure || allowed.Contains(Sicc)))
+                if (filter.Filter is { Count: > 0 } allowed && allowed.Contains(Sicc))
                 {
                     foreach (var look in looks)
                     {
@@ -433,14 +456,7 @@ public class PouchService(
                     }
                 }
 
-                if (secure)
-                {
-                    foreach (var look in looks)
-                    {
-                        filter.ExcludedFilter?.Remove(look.PouchId);
-                    }
-                }
-                else if (filter.ExcludedFilter?.Contains(Sicc) == true)
+                if (filter.ExcludedFilter?.Contains(Sicc) == true)
                 {
                     foreach (var look in looks)
                     {
@@ -452,17 +468,19 @@ public class PouchService(
     }
 
     /// <summary>
-    /// Lets every pouch, and everything a pouch can hold, into every secure container. The game bans ammo, magazines
-    /// and some attachments there, and a pouch is no use in one if what is inside it is banned.
+    /// Lets the chosen pouches, and everything those can hold, into every secure container. The game bans ammo,
+    /// magazines and some attachments there, and a pouch is no use in one if what is inside it is banned. The other
+    /// pouches are kept out, and what they hold follows the rules the containers had before this mod.
     /// </summary>
-    public void OpenSecureContainers()
+    public void SetSecureContainers()
     {
         lock (_gate)
         {
             try
             {
-                var (containers, lifted) = LiftBans();
-                logger.Info($"[Pouch Potato] Secure containers: all pouches and their contents are allowed in {containers} of them ({lifted} bans lifted).");
+                var (containers, lifted) = ChangeSecureContainers();
+                var inside = Pouches.All.Where(p => _settings[p.Key].SecureContainer).Select(p => p.Title).ToList();
+                logger.Info($"[Pouch Potato] Secure containers ({containers}) accept: {(inside.Count == 0 ? "no pouches" : string.Join(", ", inside))}. {lifted} bans lifted.");
             }
             catch (Exception e)
             {
@@ -471,31 +489,44 @@ public class PouchService(
         }
     }
 
-    private (int Containers, int Lifted) LiftBans()
+    private (int Containers, int Lifted) ChangeSecureContainers()
     {
         // Filters name single items or whole categories. Every item and category has a parent category.
         var parentOf = templates.Items.ToDictionary(i => i.Key.ToString(), i => i.Value.Parent.ToString());
         var childrenOf = parentOf.ToLookup(i => i.Value, i => i.Key);
 
-        var wanted = new HashSet<string> { AmmoBoxes };
-        foreach (var look in Looks.ByPouch.Values.SelectMany(looks => looks))
+        var wanted = new HashSet<string>();
+        var refused = new HashSet<string>();
+        var exceptions = new HashSet<string>(); // Magazines are attachments, for one, but attachment pouches don't take them.
+        foreach (var type in Pouches.All)
         {
-            if (templates.Items.TryGetValue(look.PouchId, out var pouch))
+            var isIn = _settings[type.Key].SecureContainer;
+            foreach (var look in Looks.ByPouch[type.Key])
             {
-                wanted.Add(look.PouchId);
-                foreach (var filter in FiltersOf(pouch))
+                if (!templates.Items.TryGetValue(look.PouchId, out var pouch))
                 {
-                    foreach (var id in filter.Filter ?? [])
-                    {
-                        wanted.Add(id.ToString());
-                    }
+                    continue;
                 }
+
+                (isIn ? wanted : refused).Add(look.PouchId);
+                foreach (var filter in isIn ? FiltersOf(pouch) : [])
+                {
+                    wanted.UnionWith((filter.Filter ?? []).Select(id => id.ToString()));
+                    exceptions.UnionWith((filter.ExcludedFilter ?? []).Select(id => id.ToString()));
+                }
+            }
+
+            if (isIn && type.Key == "ammo")
+            {
+                wanted.Add(AmmoBoxes);
             }
         }
 
-        // The categories that something wanted is in.
+        exceptions.ExceptWith(wanted);
+
+        // The categories that something wanted, or an exception, is in.
         var above = new HashSet<string>();
-        foreach (var id in wanted)
+        foreach (var id in wanted.Concat(exceptions))
         {
             var at = parentOf.GetValueOrDefault(id);
             while (at is not null && above.Add(at))
@@ -508,9 +539,9 @@ public class PouchService(
         {
             for (string? at = id; at is not null; at = parentOf.GetValueOrDefault(at))
             {
-                if (wanted.Contains(at))
+                if (wanted.Contains(at) || exceptions.Contains(at))
                 {
-                    return true;
+                    return wanted.Contains(at); // The closest one counts.
                 }
             }
 
@@ -520,8 +551,8 @@ public class PouchService(
         // A banned category that is only partly wanted is swapped for the parts that stay banned. Armour, for
         // example, stays banned when armour plates are let in.
         IEnumerable<string> StillBanned(string id) =>
-            IsWanted(id) ? []
-            : above.Contains(id) ? childrenOf[id].SelectMany(child => StillBanned(child))
+            above.Contains(id) ? childrenOf[id].SelectMany(child => StillBanned(child))
+            : IsWanted(id) ? []
             : [id];
 
         var containers = 0;
@@ -529,29 +560,53 @@ public class PouchService(
         foreach (var container in templates.Items.Values.Where(i => i.Parent.ToString() == SecureContainer))
         {
             containers++;
-            foreach (var filter in FiltersOf(container))
+            foreach (var grid in container.Properties?.Grids ?? [])
             {
-                // An empty allow list means "anything", so it must stay empty.
-                if (filter.Filter is { Count: > 0 } allowed)
+                if (grid.Properties is not { } properties)
                 {
-                    foreach (var id in wanted)
-                    {
-                        allowed.Add(id);
-                    }
+                    continue;
                 }
 
-                if (filter.ExcludedFilter is { } banned)
+                // Always worked out from the rules before this mod, so switching a pouch off puts them back. If
+                // another mod has set its own rules since the last time, those are the ones to start from.
+                if (!_secureRules.TryGetValue(properties, out var rules) || !ReferenceEquals(rules.Ours, properties.Filters))
                 {
-                    foreach (var id in banned.Select(i => i.ToString()).ToList().Where(i => IsWanted(i) || above.Contains(i)))
-                    {
-                        banned.Remove(id);
-                        lifted++;
-                        foreach (var part in StillBanned(id))
-                        {
-                            banned.Add(part);
-                        }
-                    }
+                    rules = (properties.Filters?.ToList() ?? [], null);
                 }
+
+                var filters = new List<GridFilter>();
+                foreach (var rule in rules.Before)
+                {
+                    // An empty allow list means "anything", so it must stay empty.
+                    var allowed = new HashSet<MongoId>(rule.Filter ?? []);
+                    if (allowed.Count > 0)
+                    {
+                        allowed.UnionWith(wanted.Select(id => (MongoId)id));
+                    }
+
+                    var banned = new HashSet<MongoId>(refused.Select(id => (MongoId)id));
+                    foreach (var id in (rule.ExcludedFilter ?? []).Select(i => i.ToString()))
+                    {
+                        if (IsWanted(id) || above.Contains(id))
+                        {
+                            lifted++;
+                        }
+
+                        banned.UnionWith(StillBanned(id).Select(part => (MongoId)part));
+                    }
+
+                    filters.Add(rule with { Filter = allowed, ExcludedFilter = banned });
+                }
+
+                // Another mod has removed every rule. Keeping a pouch out then needs a rule of its own.
+                if (filters.Count == 0 && refused.Count > 0)
+                {
+                    filters.Add(new GridFilter { Filter = [Anything], ExcludedFilter = [.. refused.Select(id => (MongoId)id)] });
+                }
+
+                // The server may be sending the old list to a player, so it is replaced rather than edited.
+                properties.Filters = filters;
+                _secureRules[properties] = (rules.Before, filters);
             }
         }
 
@@ -584,12 +639,24 @@ public class PouchService(
             return;
         }
 
+        // Each way to buy is an offer of its own, the way the game does it.
+        var offers = new List<(string Id, string Pouch, List<BarterScheme> Cost)>();
+        if (Payments.TakesRoubles(s.Payment))
+        {
+            offers.AddRange(looks.Select(l => (l.OfferId, l.PouchId, new List<BarterScheme> { new() { Count = s.Price, Template = Roubles } })));
+        }
+
+        if (Payments.TakesBarter(s.Payment) && BarterCost(pouch, s) is { Count: > 0 } items)
+        {
+            offers.AddRange(looks.Select(l => (l.BarterOfferId, l.PouchId, items.Select(i => new BarterScheme { Count = i.Amount, Template = i.Id }).ToList())));
+        }
+
         var prices = new Dictionary<MongoId, List<List<BarterScheme>>>(assort.BarterScheme);
         var levels = new Dictionary<MongoId, int>(assort.LoyalLevelItems);
-        foreach (var look in looks)
+        foreach (var offer in offers)
         {
-            prices[look.OfferId] = [[new BarterScheme { Count = s.Price, Template = Roubles }]];
-            levels[look.OfferId] = s.LoyaltyLevel;
+            prices[offer.Id] = [offer.Cost];
+            levels[offer.Id] = s.LoyaltyLevel;
         }
 
         // Prices first: an offer without a price would be an error, a price without an offer is not.
@@ -598,10 +665,10 @@ public class PouchService(
         assort.Items =
         [
             .. assort.Items,
-            .. looks.Select(look => new Item
+            .. offers.Select(offer => new Item
             {
-                Id = look.OfferId,
-                Template = look.PouchId,
+                Id = offer.Id,
+                Template = offer.Pouch,
                 ParentId = "hideout",
                 SlotId = "hideout",
                 Upd = new Upd { UnlimitedCount = true, StackObjectsCount = 999999 },
@@ -610,6 +677,28 @@ public class PouchService(
         RefreshFlea(trader);
     }
 
+    // Empty if there is nothing to swap for, or if one of the items can't be found.
+    private List<(string Id, int Amount)> BarterCost(PouchType pouch, PouchSettings s)
+    {
+        var cost = new List<(string Id, int Amount)>();
+        foreach (var (item, amount) in s.Barter.Chosen)
+        {
+            var id = BarterGoods.IdOf(item);
+            if (templates.Items.ContainsKey(id))
+            {
+                cost.Add((id, amount));
+                continue;
+            }
+
+            // Leaving it out would make the pouch cheaper than the player asked for.
+            logger.Error($"[Pouch Potato] {pouch.Title}: {item} is not in this version of the game, so these pouches are not sold for barter items.");
+            return [];
+        }
+
+        return cost;
+    }
+
+    // Takes away both offers of every look.
     private void StopSelling(PouchType pouch, string traderName)
     {
         if (traders.GetValueOrDefault(TraderIds[traderName]) is not { Assort: { } assort } trader)
@@ -617,7 +706,7 @@ public class PouchService(
             return;
         }
 
-        var offers = Looks.ByPouch[pouch.Key].Select(l => (MongoId)l.OfferId).ToHashSet();
+        var offers = Looks.ByPouch[pouch.Key].SelectMany(l => new MongoId[] { l.OfferId, l.BarterOfferId }).ToHashSet();
         assort.Items = assort.Items.Where(i => !offers.Contains(i.Id)).ToList();
         assort.BarterScheme = assort.BarterScheme.Where(b => !offers.Contains(b.Key)).ToDictionary(b => b.Key, b => b.Value);
         assort.LoyalLevelItems = assort.LoyalLevelItems.Where(l => !offers.Contains(l.Key)).ToDictionary(l => l.Key, l => l.Value);

@@ -8,7 +8,7 @@
 
   <!-- Both halves use the same names, limits, defaults and item IDs. -->
   <ItemGroup>
-    <Compile Include="../PouchPotato/Shared/Settings.cs" Link="Shared/Settings.cs" />
+    <Compile Include="../PouchPotato/Shared/*.cs" LinkBase="Shared" />
     <Compile Include="../PouchPotato/Looks.cs" Link="Shared/Looks.cs" />
   </ItemGroup>
 

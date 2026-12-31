@@ -15,11 +15,86 @@ namespace PouchPotato.Shared;
 /// <summary>What a player can change about one type of pouch.</summary>
 public sealed record PouchSettings(
     bool Enabled, bool OnlyOneVariation, string Variation, int Width, int Height, int Price, string Trader, string Colour,
-    bool SpecialSlot = true, int LoyaltyLevel = 1);
+    bool SpecialSlot = true, int LoyaltyLevel = 1, bool SecureContainer = true,
+    string Payment = Payments.Roubles, BarterList? Barter = null)
+{
+    public BarterList Barter { get; init; } = Barter ?? BarterList.Empty;
+
+    /// <summary>Whether there is any way to buy them.</summary>
+    public bool IsSold => Enabled && (Payments.TakesRoubles(Payment) || Barter.Chosen.Any());
+}
+
+/// <summary>What traders can take for a pouch. The names are saved in config.json.</summary>
+public static class Payments
+{
+    public const string Roubles = "Roubles";
+
+    /// <summary>All of the pouch's barter items together, not just one of them.</summary>
+    public const string Barter = "Barter items";
+
+    /// <summary>Two offers for each pouch, and the player picks one.</summary>
+    public const string RoublesOrBarter = "Roubles or barter";
+
+    public static readonly string[] Names = [Roubles, Barter, RoublesOrBarter];
+
+    public static bool TakesRoubles(string payment) => payment != Barter;
+
+    public static bool TakesBarter(string payment) => payment != Roubles;
+}
+
+/// <summary>One of the things a trader wants for a pouch. The item is a name from <see cref="BarterGoods"/>, or None.</summary>
+public readonly record struct BarterItem(string Item, int Amount)
+{
+    /// <summary>Whether this line of the list is not used.</summary>
+    public bool IsNone => Item == BarterGoods.None;
+}
+
+/// <summary>What a trader wants for a pouch, all of it together. Always <see cref="Slots"/> long, and never changed once made.</summary>
+public sealed class BarterList : IEquatable<BarterList>
+{
+    /// <summary>How many different items a trader can want for one pouch.</summary>
+    public const int Slots = 5;
+
+    public const int MaxAmount = 100;
+
+    public static readonly BarterList Empty = new([]);
+
+    // Only set while a list is being made.
+    private BarterItem[] _items;
+
+    /// <summary>An item that is in there twice becomes one, with the amounts added up.</summary>
+    public BarterList(IEnumerable<BarterItem> items)
+    {
+        var none = new BarterItem(BarterGoods.None, 1);
+        BarterItem[] all = [.. items.Concat(Enumerable.Repeat(none, Slots)).Take(Slots)];
+        _items = [.. all.Select((item, slot) =>
+            item.IsNone ? none
+            : Array.FindIndex(all, i => i.Item == item.Item) < slot ? none
+            : item with { Amount = Math.Min(MaxAmount, all.Where(i => i.Item == item.Item).Sum(i => i.Amount)) })];
+    }
+
+    public BarterItem this[int slot] => _items[slot];
+
+    /// <summary>The items without the empty slots.</summary>
+    public IEnumerable<BarterItem> Chosen => _items.Where(i => !i.IsNone);
+
+    /// <summary>A copy with one slot changed. Repeats stay: moving an item to another slot takes two of these, and for a moment it is in both.</summary>
+    public BarterList With(int slot, BarterItem item) => new([]) { _items = [.. _items.Select((old, i) => i == slot ? item : old)] };
+
+    // Settings are compared to see what changed, so two lists with the same things in them have to be equal.
+    public bool Equals(BarterList? other) => other is not null && _items.SequenceEqual(other._items);
+
+    public override bool Equals(object? other) => Equals(other as BarterList);
+
+    public override int GetHashCode() => _items.Aggregate(0, HashCode.Combine);
+
+    public override string ToString() => Chosen.Any() ? string.Join(", ", Chosen.Select(i => $"{i.Amount} x {i.Item}")) : BarterGoods.None;
+}
 
 /// <summary>One type of pouch. Key is its name in config.json. Variations are in the same order as its looks.</summary>
 public sealed record PouchType(string Key, string Title, string Holds, string[] Variations, PouchSettings Default);
 
+/// <summary>Every type of pouch, and the limits and choices for their settings.</summary>
 public static class Pouches
 {
     public const int MaxWidth = 14;
@@ -74,6 +149,19 @@ public static class Pouches
 
     public static readonly string[] ColourNames = Colours.Select(c => c.Key).ToArray();
 
+    /// <summary>Brighter than the real tiles, which are too dark to tell apart when they are small.</summary>
+    public static string Swatch(string colour) => colour switch
+    {
+        "Blue" => "#2f6f8f",
+        "Red" => "#a33a2a",
+        "Orange" => "#a85a1c",
+        "Olive" => "#7d7b32",
+        "Green" => "#3f7a1c",
+        "Violet" => "#7d468c",
+        "Black" => "#000000",
+        _ => "#3a3a3f",
+    };
+
     // Other names that may be in a config.json from before, or that someone is likely to type.
     private static readonly Dictionary<string, string> OtherColourNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -86,7 +174,30 @@ public static class Pouches
         ["Game default"] = "None",
     };
 
+    /// <summary>The name that is used now for a colour, or the same text if it isn't one of the other names.</summary>
     public static string PlainColour(string name) => OtherColourNames.TryGetValue(name.Trim(), out var plain) ? plain : name;
+}
+
+/// <summary>The line under these settings, the same in SIC and on the F12 page.</summary>
+public static class Notes
+{
+    public static string SpecialSlot(bool on) => on ? "Pouch is allowed and kept on death" : "Pouch is not allowed";
+
+    public static string SecureContainer(bool on) =>
+        on ? "Pouch and its contents are allowed" : "Pouch not allowed, original game restrictions apply";
+
+    public static string Payment(string payment) => payment switch
+    {
+        Payments.Barter => "Traders swap them for all of the barter items below",
+        Payments.RoublesOrBarter => "Traders take roubles, or all of the barter items below",
+        _ => "Traders sell them for roubles",
+    };
+
+    /// <summary>A reminder if there are no items to swap them for yet, or null.</summary>
+    public static string? NoBarterItems(string payment, bool anyItem) =>
+        anyItem || !Payments.TakesBarter(payment) ? null
+        : payment == Payments.RoublesOrBarter ? "Only roubles until you pick at least one barter item."
+        : "Not for sale until you pick at least one barter item.";
 }
 
 /// <summary>
@@ -150,6 +261,7 @@ public static class SettingsFile
                 continue;
             }
 
+            // Test builds of 1.1.0-alpha.2 called "payment" "soldFor", and "Roubles or barter" "Both".
             result[pouch.Key] = new PouchSettings(
                 Flag(json, pouch.Key, "enabled", d.Enabled, problem),
                 Flag(json, pouch.Key, "onlyOneVariation", d.OnlyOneVariation, problem),
@@ -160,7 +272,11 @@ public static class SettingsFile
                 Choice(json, pouch.Key, "trader", d.Trader, Pouches.Traders, problem),
                 Choice(json, pouch.Key, "colour", d.Colour, Pouches.ColourNames, problem, Pouches.PlainColour),
                 Flag(json, pouch.Key, "specialSlot", d.SpecialSlot, problem),
-                Number(json, pouch.Key, "loyaltyLevel", d.LoyaltyLevel, Pouches.MaxLoyaltyLevel, problem));
+                Number(json, pouch.Key, "loyaltyLevel", d.LoyaltyLevel, Pouches.MaxLoyaltyLevel, problem),
+                Flag(json, pouch.Key, "secureContainer", d.SecureContainer, problem),
+                Choice(json, pouch.Key, json.ContainsKey("payment") ? "payment" : "soldFor", d.Payment, Payments.Names, problem,
+                    name => name.Equals("Both", StringComparison.OrdinalIgnoreCase) ? Payments.RoublesOrBarter : name),
+                Barter(json, pouch.Key, problem));
 
             // Never changed by the player, so it follows the default.
             if (version < 2 && FirstPrices.TryGetValue(pouch.Key, out var first) && result[pouch.Key].Price == first)
@@ -182,6 +298,7 @@ public static class SettingsFile
     public static bool NeedsUpdating(string file) =>
         JsonNode.Parse(ReadText(file), null, Lenient) is JsonObject root && VersionOf(root) < DefaultsVersion;
 
+    // No version means the first one. A version that isn't a number was edited by hand, so nothing is changed for it.
     private static int VersionOf(JsonObject root) =>
         !root.ContainsKey(DefaultsKey) ? 1
         : root[DefaultsKey] is JsonValue value && value.TryGetValue<int>(out var version) ? version
@@ -201,11 +318,15 @@ public static class SettingsFile
                 ["variation"] = s.Variation,
                 ["width"] = s.Width,
                 ["height"] = s.Height,
+                ["payment"] = s.Payment,
                 ["price"] = s.Price,
+                ["barterItems"] = new JsonArray([.. Enumerable.Range(0, BarterList.Slots)
+                    .Select(i => new JsonObject { ["item"] = s.Barter[i].Item, ["amount"] = s.Barter[i].Amount })]),
                 ["trader"] = s.Trader,
                 ["loyaltyLevel"] = s.LoyaltyLevel,
                 ["colour"] = s.Colour,
                 ["specialSlot"] = s.SpecialSlot,
+                ["secureContainer"] = s.SecureContainer,
             };
         }
 
@@ -225,6 +346,7 @@ public static class SettingsFile
         }
     }
 
+    // Lets the other half of the mod replace the file while it is being read.
     private static string ReadText(string file)
     {
         using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -232,6 +354,7 @@ public static class SettingsFile
         return reader.ReadToEnd();
     }
 
+    // Flag, Number, Barter and Choice each read one setting. A missing one gets the fallback, and a wrong one is reported as well.
     private static bool Flag(JsonObject json, string pouch, string key, bool fallback, Action<string> problem)
     {
         if (json[key] is not { } node)
@@ -264,6 +387,38 @@ public static class SettingsFile
         return fallback;
     }
 
+    private static BarterList Barter(JsonObject json, string pouch, Action<string> problem)
+    {
+        if (json["barterItems"] is not { } node)
+        {
+            return BarterList.Empty;
+        }
+
+        if (node is not JsonArray list)
+        {
+            problem($"{pouch}: \"barterItems\" must be a list. Using none.");
+            return BarterList.Empty;
+        }
+
+        if (list.Count > BarterList.Slots)
+        {
+            problem($"{pouch}: \"barterItems\" can have {BarterList.Slots} items. Using the first {BarterList.Slots}.");
+        }
+
+        return new BarterList(list.Take(BarterList.Slots).Select(entry =>
+        {
+            if (entry is not JsonObject item)
+            {
+                problem($"{pouch}: each of \"barterItems\" needs an \"item\" and an \"amount\". Skipping one.");
+                return new BarterItem(BarterGoods.None, 1);
+            }
+
+            return new BarterItem(
+                Choice(item, $"{pouch} barterItems", "item", BarterGoods.None, BarterGoods.Names, problem),
+                Number(item, $"{pouch} barterItems", "amount", 1, BarterList.MaxAmount, problem));
+        }));
+    }
+
     private static string Choice(JsonObject json, string pouch, string key, string fallback, string[] allowed, Action<string> problem, Func<string, string>? rename = null)
     {
         if (json[key] is not { } node)
@@ -276,7 +431,9 @@ public static class SettingsFile
         var match = allowed.FirstOrDefault(a => a.Equals(text, StringComparison.OrdinalIgnoreCase));
         if (match is null)
         {
-            problem($"{pouch}: \"{key}\" must be one of {string.Join(" / ", allowed)}. Using {fallback}.");
+            problem(allowed.Length > 20
+                ? $"{pouch}: \"{key}\" is \"{text}\", which is not one of the choices. Using {fallback}."
+                : $"{pouch}: \"{key}\" must be one of {string.Join(" / ", allowed)}. Using {fallback}.");
         }
 
         return match ?? fallback;
