@@ -7,9 +7,13 @@ Everything can be changed in the game or in the launcher.
 ![Every pouch and texture](image/PouchPotato.webp)
 
 ## SIC Configuration
+In the launcher, click the puzzle piece to open Mod Pages, then pick Pouch Potato.
+
 ![The settings page in SIC](image/SICLauncherConfig.webp)
 
 ## F12 Configuration Example
+In the game, press F12 and pick Pouch Potato. This is how it looks with BetterBepInEx, which is optional.
+
 ![The settings page in F12](image/F12ConfigurationExample.webp)
 
 ## Features
@@ -34,7 +38,7 @@ Everything can be changed in the game or in the launcher.
 
 ## Settings
 
-Press **F12** in the game, or open **SIC** in the launcher and pick Pouch Potato under Mod pages. For each pouch:
+Press **F12** in the game, or open **SIC** in the launcher and pick Pouch Potato under Mod Pages. For each pouch:
 
 - Turn it on or off
 - Sell every texture, or only the one you pick
@@ -104,7 +108,7 @@ You need the .NET 10 SDK, and an SPT 5.0.x install that has been started once.
 | `PouchPotato/Shared/BarterGoods.cs` | The barter items to choose from, with their item IDs. Used by both halves |
 | `PouchPotato/Shared/BarterMenu.cs` | The categories and the search in the list of barter items. Used by both halves |
 | `PouchPotato/SicBarterList.razor` | The list of barter items on the SIC page |
-| `PouchPotato/PouchPage.razor`, `PouchForm.cs` | The page under Mod pages in SIC |
+| `PouchPotato/PouchPage.razor`, `PouchForm.cs` | The page under Mod Pages in SIC |
 | `PouchPotato/Sic.cs` | The entry under Configs in SIC |
 | `PouchPotatoClient/Plugin.cs` | The F12 page |
 | `PouchPotatoClient/SettingsFollower.cs` | Updates the F12 page when a setting is changed in SIC while the game is running |

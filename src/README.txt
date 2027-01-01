@@ -1,4 +1,4 @@
-Pouch Potato 1.2.0-alpha.4, for SPT 5.0.x
+Pouch Potato 1.2.0, for SPT 5.0.x
 
 A set of pouches in one mod, each with several textures to choose from:
 
