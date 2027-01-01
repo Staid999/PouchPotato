@@ -23,7 +23,7 @@ public record ModMetadata : IModMetadata, IModBlazorMetadata
     public string Name { get; init; } = "Pouch Potato";
     public string Author { get; init; } = "PouchPotato";
     public List<string>? Contributors { get; init; }
-    public SemanticVersioning.Version Version { get; init; } = new("1.2.0-alpha.2");
+    public SemanticVersioning.Version Version { get; init; } = new("1.2.0-alpha.3");
     public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.0");
     public List<string>? Incompatibilities { get; init; }
     public Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; }
@@ -113,6 +113,7 @@ public class PouchService(
         ["Mechanic"] = "5a7c2eca46aef81a7ca2145d",
         ["Ragman"] = "5ac3b934156ae10c4430e83c",
         ["Jaeger"] = "5c0647fdd443bc2504c2d371",
+        ["Ref"] = "6617beeaa9cfa777ca915b7c",
         [Pouches.Fence] = "579dc571d53a0658a154fbec",
     };
 

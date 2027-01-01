@@ -38,8 +38,9 @@ Press **F12** in the game, or open **SIC** in the launcher and pick Pouch Potato
 
 - Turn it on or off
 - Sell every texture, or only the one you pick
-- Sell for roubles, for up to five items of your choice (barter items, food and drinks), or for either
-- Price, trader and loyalty level
+- Sell for roubles, for up to five items of your choice (barter items, food, drinks, GP coins and Lega Medals), or for either
+- Price and loyalty level
+- Trader: Prapor, Therapist, Skier, Peacekeeper, Mechanic, Ragman, Jaeger, Ref or Fence. You need to have unlocked them
 - Stock, from 1 to 100, refilled when the trader restocks. All textures of a pouch share the same stock, with separate
   stock for roubles and barter items
 - Width and height
@@ -48,7 +49,8 @@ Press **F12** in the game, or open **SIC** in the launcher and pick Pouch Potato
 - Whether it fits in the secure container
 
 The server never needs a restart. Size, background colour, special slots and the secure container need a
-game restart. For everything else, reopen the trader.
+game restart. For everything else, reopen the trader. F12 and SIC show the same settings, so a change in one shows up in the
+other.
 
 ## Requirements
 
@@ -72,6 +74,8 @@ game restart. For everything else, reopen the trader.
 ## Updating
 
 Close the server and game, then extract the new version over the old one. Your settings are kept.
+
+From 1.1.0 or older: traders now have 1 of each type of pouch until they restock. To get more, raise Stock.
 
 ## Uninstalling
 
@@ -102,6 +106,7 @@ You need the .NET 10 SDK, and an SPT 5.0.x install that has been started once.
 | `PouchPotato/PouchPage.razor`, `PouchForm.cs` | The page under Mod pages in SIC |
 | `PouchPotato/Sic.cs` | The entry under Configs in SIC |
 | `PouchPotatoClient/Plugin.cs` | The F12 page |
+| `PouchPotatoClient/SettingsFollower.cs` | Updates the F12 page when a setting is changed in SIC while the game is running |
 | `PouchPotatoClient/ClosedInSpecialSlots.cs` | Keeps a pouch closed in a special slot |
 | `PouchPotatoClient/FreshStock.cs` | Reloads a trader's stock after a setting changes or a pouch is bought, and shows it |
 | `PouchPotatoClient/F12MenuStyle.cs` | Makes the F12 page look and work like the one in SIC |

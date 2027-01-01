@@ -20,7 +20,7 @@ using Timer = System.Threading.Timer;
 /// <summary>
 /// Puts the mod's settings on the F12 page. It edits config.json in the server mod's folder. The server watches that file, and SIC edits it too.
 /// </summary>
-[BepInPlugin(Guid, "Pouch Potato", "1.2.0-alpha.2")]
+[BepInPlugin(Guid, "Pouch Potato", "1.2.0-alpha.3")]
 [BepInDependency(F12MenuStyle.MenuGuid, BepInDependency.DependencyFlags.SoftDependency)] // Only so that it loads first.
 public sealed class Plugin : BasePlugin
 {
@@ -55,6 +55,7 @@ public sealed class Plugin : BasePlugin
     private readonly HashSet<ConfigEntryBase> _changed = new();
     private readonly object _writing = new(); // Only one write at a time.
     private string _file;
+    private DateTime _seen; // When config.json was last saved, at the last look.
     private Timer _timer;
     private bool _loading; // Values are coming from config.json, so they don't have to be saved to it.
 
@@ -163,7 +164,23 @@ public sealed class Plugin : BasePlugin
 
         // Closing the game within that moment must not lose the change.
         AppDomain.CurrentDomain.ProcessExit += (_, _) => WriteFile();
+        try
+        {
+            FollowFile();
+        }
+        catch (Exception e)
+        {
+            Log.LogWarning($"Changes made in SIC will not show on the F12 page until the game restarts: {e.Message}");
+        }
+
         Log.LogInfo($"Settings page ready. Saving to {_file}");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void FollowFile()
+    {
+        SettingsFollower.Look = ReadIfChanged;
+        AddComponent<SettingsFollower>();
     }
 
     // Writes the .cfg file once, now that every setting is in it, and then after each change.
@@ -207,7 +224,7 @@ public sealed class Plugin : BasePlugin
         ConfigDescription Live(string text, int order, AcceptableValueBase allowed = null) => Text($"{text}\n{F12MenuStyle.Reopen}", order, allowed);
         ConfigDescription Restart(string text, int order, AcceptableValueBase allowed = null) => Text($"{text}\n{F12MenuStyle.Restart}", order, allowed);
         ConfigDescription Text(string text, int order, AcceptableValueBase allowed) =>
-            new(text, allowed, new ConfigurationManagerAttributes { Order = order });
+            new(text, allowed, new ConfigurationManagerAttributes { Order = order, ShowRangeAsPercent = false }); // The menu would show 1 to 100 as 0% to 100%.
 
         var rows = _rows[pouch.Key] = new Rows(
             Enabled: Config.Bind(section, "Enabled", d.Enabled, Live(
@@ -230,7 +247,7 @@ public sealed class Plugin : BasePlugin
                     "How many of that item.", 628 - (2 * slot),
                     new AcceptableValueRange<int>(1, BarterList.MaxAmount)))))],
             Trader: Config.Bind(section, "Trader", d.Trader, Live(
-                "Who sells them. Jaeger has to be unlocked first. Fence's offers are not on the flea market.", 500,
+                "Who sells them. Apart from Therapist, Ragman and Fence, they have to be unlocked first. Fence's offers are not on the flea market.", 500,
                 new AcceptableValueList<string>(Pouches.Traders))),
             LoyaltyLevel: Config.Bind(section, "Loyalty level", d.LoyaltyLevel, Live(
                 "The level you need with that trader to buy them. Fence has 2, so 3 and 4 count as 2.", 450,
@@ -334,10 +351,64 @@ public sealed class Plugin : BasePlugin
             return; // The server writes it the first time it starts.
         }
 
+        try
+        {
+            _seen = File.GetLastWriteTimeUtc(_file);
+            Show(SettingsFile.Read(_file, problem => Log.LogWarning($"config.json: {problem}")));
+        }
+        catch (Exception e)
+        {
+            Log.LogError($"Could not read config.json: {e.Message}");
+        }
+    }
+
+    // Shows what was changed in SIC or by hand while the game is running. Not while changes made here are waiting to be saved.
+    private void ReadIfChanged()
+    {
+        var saved = File.GetLastWriteTimeUtc(_file);
+        if (saved == _seen || !File.Exists(_file) || !Monitor.TryEnter(_writing))
+        {
+            return;
+        }
+
+        try
+        {
+            lock (_changed)
+            {
+                if (_changed.Count > 0)
+                {
+                    return;
+                }
+            }
+
+            var settings = SettingsFile.Read(_file, problem => Log.LogWarning($"config.json: {problem}"));
+            Config.SaveOnConfigSet = false; // Once at the end is enough.
+            Show(settings);
+            Config.Save();
+            _seen = saved;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Being saved at this moment. The next look gets it.
+        }
+        catch (Exception)
+        {
+            _seen = saved; // Damaged. The page stays as it is until the file is saved again.
+        }
+        finally
+        {
+            Config.SaveOnConfigSet = true;
+            Monitor.Exit(_writing);
+        }
+    }
+
+    // Puts these on the page, without saving them again.
+    private void Show(Dictionary<string, PouchSettings> settings)
+    {
         _loading = true;
         try
         {
-            foreach (var (key, s) in SettingsFile.Read(_file, problem => Log.LogWarning($"config.json: {problem}")))
+            foreach (var (key, s) in settings)
             {
                 var rows = _rows[key];
                 rows.Enabled.Value = s.Enabled;
@@ -358,10 +429,6 @@ public sealed class Plugin : BasePlugin
                     (rows.Barter[i].Item.Value, rows.Barter[i].Amount.Value) = (s.Barter[i].Item, s.Barter[i].Amount);
                 }
             }
-        }
-        catch (Exception e)
-        {
-            Log.LogError($"Could not read config.json: {e.Message}");
         }
         finally
         {

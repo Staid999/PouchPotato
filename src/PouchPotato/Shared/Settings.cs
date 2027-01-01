@@ -55,7 +55,7 @@ public sealed class BarterList : IEquatable<BarterList>
     /// <summary>How many different items a trader can want for one pouch.</summary>
     public const int Slots = 5;
 
-    public const int MaxAmount = 100;
+    public const int MaxAmount = 500;
 
     public static readonly BarterList Empty = new([]);
 
@@ -145,7 +145,7 @@ public static class Pouches
     ];
 
     public static readonly string[] Traders =
-        ["Prapor", "Therapist", "Skier", "Peacekeeper", "Mechanic", "Ragman", "Jaeger", Fence];
+        ["Prapor", "Therapist", "Skier", "Peacekeeper", "Mechanic", "Ragman", "Jaeger", "Ref", Fence];
 
     /// <summary>The names players see, and the names the game uses.</summary>
     public static readonly IReadOnlyList<KeyValuePair<string, string>> Colours =
@@ -201,9 +201,9 @@ public static class Notes
 
     public static string Trader(string trader) => trader switch
     {
-        "Jaeger" => "Jaeger has to be unlocked first",
         Pouches.Fence => "Fence's offers are not on the flea market",
-        _ => "Who sells them",
+        "Therapist" or "Ragman" => "Who sells them", // The first ones a new player gets.
+        _ => $"{trader} has to be unlocked first",
     };
 
     public static string LoyaltyLevel(string trader, int level) =>
