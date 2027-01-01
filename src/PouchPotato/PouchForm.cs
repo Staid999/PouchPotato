@@ -18,6 +18,7 @@ public sealed class PouchForm
     public string Colour { get; set; } = "";
     public bool SpecialSlot { get; set; }
     public bool SecureContainer { get; set; }
+    public bool Weightless { get; set; }
     public string LoyaltyLevel { get; set; } = "1";
     public string Stock { get; set; } = "";
     public string Payment { get; set; } = "";
@@ -52,6 +53,7 @@ public sealed class PouchForm
         Colour = s.Colour;
         SpecialSlot = s.SpecialSlot;
         SecureContainer = s.SecureContainer;
+        Weightless = s.Weightless;
         LoyaltyLevel = Text(s.LoyaltyLevel);
         Stock = Text(s.Stock);
         Payment = s.Payment;
@@ -74,6 +76,7 @@ public sealed class PouchForm
         Colour = Colour == old.Colour ? now.Colour : Colour;
         SpecialSlot = SpecialSlot == old.SpecialSlot ? now.SpecialSlot : SpecialSlot;
         SecureContainer = SecureContainer == old.SecureContainer ? now.SecureContainer : SecureContainer;
+        Weightless = Weightless == old.Weightless ? now.Weightless : Weightless;
         LoyaltyLevel = LoyaltyLevel == Text(old.LoyaltyLevel) ? Text(now.LoyaltyLevel) : LoyaltyLevel;
         Stock = Stock == Text(old.Stock) ? Text(now.Stock) : Stock;
         Payment = Payment == old.Payment ? now.Payment : Payment;
@@ -99,7 +102,7 @@ public sealed class PouchForm
         Number(LoyaltyLevel, Pouches.MaxLoyaltyLevel) ?? 1, SecureContainer,
         Payment,
         new BarterList(Barter.Select(b => new BarterItem(b.Item, Number(b.Amount, BarterList.MaxAmount) ?? throw new InvalidOperationException(Problem)))),
-        Number(Stock, Pouches.MaxStock) ?? throw new InvalidOperationException(Problem));
+        Number(Stock, Pouches.MaxStock) ?? throw new InvalidOperationException(Problem), Weightless);
 
     private static string Text(int number) => number.ToString(CultureInfo.InvariantCulture);
 

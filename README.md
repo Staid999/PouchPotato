@@ -47,8 +47,9 @@ Press **F12** in the game, or open **SIC** in the launcher and pick Pouch Potato
 - Background colour
 - Whether it fits in special slots
 - Whether it fits in the secure container
+- Weightless contents: what is inside weighs nothing, only the pouch itself does. Off by default
 
-The server never needs a restart. Size, background colour, special slots and the secure container need a
+The server never needs a restart. Size, background colour, special slots, the secure container and weightless contents need a
 game restart. For everything else, reopen the trader. F12 and SIC show the same settings, so a change in one shows up in the
 other.
 
@@ -108,6 +109,7 @@ You need the .NET 10 SDK, and an SPT 5.0.x install that has been started once.
 | `PouchPotatoClient/Plugin.cs` | The F12 page |
 | `PouchPotatoClient/SettingsFollower.cs` | Updates the F12 page when a setting is changed in SIC while the game is running |
 | `PouchPotatoClient/ClosedInSpecialSlots.cs` | Keeps a pouch closed in a special slot |
+| `PouchPotatoClient/WeightlessContents.cs` | Leaves out the weight of what is inside, for pouches with that switch on |
 | `PouchPotatoClient/FreshStock.cs` | Reloads a trader's stock after a setting changes or a pouch is bought, and shows it |
 | `PouchPotatoClient/F12MenuStyle.cs` | Makes the F12 page look and work like the one in SIC |
 | `PouchPotatoClient/F12BarterList.cs` | The list of barter items on the F12 page |

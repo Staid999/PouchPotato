@@ -1,4 +1,4 @@
-Pouch Potato 1.2.0-alpha.3, for SPT 5.0.x
+Pouch Potato 1.2.0-alpha.4, for SPT 5.0.x
 
 A set of pouches in one mod, each with several textures to choose from:
 
@@ -43,6 +43,7 @@ Each pouch has:
   Variation           which texture that is
   Special slots       lets it go in the special slots beside your pockets (on by default)
   Secure container    lets it, and what it holds, go in secure containers (on by default)
+  Weightless contents what is inside weighs nothing, only the pouch itself does (off by default)
   Width, Height       up to 14 wide and 20 tall
   Payment             Roubles, Barter items, or Roubles or barter (Roubles by default)
   Price               in roubles
@@ -59,7 +60,7 @@ WHEN CHANGES SHOW UP
 You never need to restart the server. The headings on each pouch say what to do instead.
 Reopen the trader: enabled, variation, payment, price, barter items, trader,
 loyalty level and stock.
-Restart the game: special slots, secure container, size and background colour.
+Restart the game: special slots, secure container, weightless contents, size and background colour.
 On the Configs page, "Apply now" lasts until the server stops. "Save" keeps it.
 The F12 page and SIC follow each other, so a change in one shows up in the other.
 

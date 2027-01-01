@@ -23,7 +23,7 @@ public record ModMetadata : IModMetadata, IModBlazorMetadata
     public string Name { get; init; } = "Pouch Potato";
     public string Author { get; init; } = "PouchPotato";
     public List<string>? Contributors { get; init; }
-    public SemanticVersioning.Version Version { get; init; } = new("1.2.0-alpha.3");
+    public SemanticVersioning.Version Version { get; init; } = new("1.2.0-alpha.4");
     public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.0");
     public List<string>? Incompatibilities { get; init; }
     public Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; }
@@ -184,6 +184,7 @@ public class PouchService(
                 _mine.Add(pouch.Key);
                 everything.AddRange(added);
                 SetColour(pouch, s.Colour);
+                SetWeightless(pouch, s.Weightless);
                 Sell(pouch, s);
                 logger.Info($"[Pouch Potato] {Describe(pouch, s)}");
             }
@@ -235,6 +236,11 @@ public class PouchService(
                 if (was.Colour != now.Colour)
                 {
                     SetColour(pouch, now.Colour);
+                }
+
+                if (was.Weightless != now.Weightless)
+                {
+                    SetWeightless(pouch, now.Weightless);
                 }
 
                 StopSelling(pouch, was.Trader);
@@ -335,9 +341,10 @@ public class PouchService(
     private static bool IsForSale(PouchType pouch, Look look, PouchSettings s) =>
         s.IsSold && (!s.OnlyOneVariation || look == Looks.ByPouch[pouch.Key][Array.IndexOf(pouch.Variations, s.Variation)]);
 
-    private static string Describe(PouchType pouch, PouchSettings s) => !s.IsSold
-        ? $"{pouch.Title}: off. Not for sale, but any you already own keep working."
-        : $"{pouch.Title}: {(s.OnlyOneVariation ? $"only {s.Variation}" : $"{pouch.Variations.Length} variations")}, {s.Width}x{s.Height} ({s.Width * s.Height} slots), {Cost(s)} at {s.Trader} LL{Pouches.LevelAt(s.Trader, s.LoyaltyLevel)}, {s.Stock} in stock{(s.SpecialSlot ? ", fits in special slots" : "")}";
+    private static string Describe(PouchType pouch, PouchSettings s) =>
+        !s.Enabled ? $"{pouch.Title}: off. Not for sale, but any you already own keep working."
+        : !s.IsSold ? $"{pouch.Title}: no barter item is picked, so it is not for sale yet. Any you already own keep working."
+        : $"{pouch.Title}: {(s.OnlyOneVariation ? $"only {s.Variation}" : $"{pouch.Variations.Length} variations")}, {s.Width}x{s.Height} ({s.Width * s.Height} slots), {Cost(s)} at {s.Trader} LL{Pouches.LevelAt(s.Trader, s.LoyaltyLevel)}, {s.Stock} in stock{(s.SpecialSlot ? ", fits in special slots" : "")}{(s.Weightless ? ", weightless contents" : "")}";
 
     // For the log, like "2000000 roubles each or 2 x Bolts".
     private static string Cost(PouchSettings s) => string.Join(" or ", new[]
@@ -465,6 +472,19 @@ public class PouchService(
             if (templates.Items.TryGetValue(look.PouchId, out var item) && item.Properties is { } properties)
             {
                 properties.BackgroundColor = name;
+            }
+        }
+    }
+
+    // The weight is added up in the game, where the other half of the mod looks for this name.
+    private void SetWeightless(PouchType pouch, bool on)
+    {
+        var usual = templates.Items[Sicc].Properties?.Name;
+        foreach (var look in Looks.ByPouch[pouch.Key])
+        {
+            if (templates.Items.TryGetValue(look.PouchId, out var item) && item.Properties is { } properties)
+            {
+                properties.Name = on ? Pouches.WeightlessName : usual;
             }
         }
     }

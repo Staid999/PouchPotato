@@ -16,7 +16,7 @@ namespace PouchPotato.Shared;
 public sealed record PouchSettings(
     bool Enabled, bool OnlyOneVariation, string Variation, int Width, int Height, int Price, string Trader, string Colour,
     bool SpecialSlot = true, int LoyaltyLevel = 1, bool SecureContainer = true,
-    string Payment = Payments.Roubles, BarterList? Barter = null, int Stock = 1)
+    string Payment = Payments.Roubles, BarterList? Barter = null, int Stock = 1, bool Weightless = false)
 {
     public BarterList Barter { get; init; } = Barter ?? BarterList.Empty;
 
@@ -103,6 +103,9 @@ public static class Pouches
 
     /// <summary>The most that a trader can have of one type of pouch, all its textures together.</summary>
     public const int MaxStock = 100;
+
+    /// <summary>The server gives this name to pouches with weightless contents, and the game looks for it. Players never see it.</summary>
+    public const string WeightlessName = "pouch_potato_weightless";
 
     /// <summary>Every trader here has these, apart from Fence.</summary>
     public static readonly int[] LoyaltyLevels = [1, 2, 3, 4];
@@ -199,6 +202,8 @@ public static class Notes
     public static string SecureContainer(bool on) =>
         on ? "Pouch and its contents are allowed" : "Pouch not allowed, original game restrictions apply";
 
+    public static string Weightless(bool on) => on ? "What is inside weighs nothing" : "What is inside has its normal weight";
+
     public static string Trader(string trader) => trader switch
     {
         Pouches.Fence => "Fence's offers are not on the flea market",
@@ -239,8 +244,9 @@ public static class SettingsFile
 {
     // Goes up when defaults change, so that a config.json from before can follow them once.
     // 2: the prices all became the same. 3: pouches fit in special slots. 4: the Scav Junk pouch is new. 5: stock is limited.
+    // 6: weightless contents are new.
     private const string DefaultsKey = "defaultsVersion";
-    private const int DefaultsVersion = 5;
+    private const int DefaultsVersion = 6;
 
     // Default prices before version 2. A config.json without DefaultsKey was written with these.
     private static readonly Dictionary<string, int> FirstPrices = new()
@@ -308,7 +314,8 @@ public static class SettingsFile
                 Choice(json, pouch.Key, json.ContainsKey("payment") ? "payment" : "soldFor", d.Payment, Payments.Names, problem,
                     name => name.Equals("Both", StringComparison.OrdinalIgnoreCase) ? Payments.RoublesOrBarter : name),
                 Barter(json, pouch.Key, problem),
-                Number(json, pouch.Key, "stock", d.Stock, Pouches.MaxStock, problem));
+                Number(json, pouch.Key, "stock", d.Stock, Pouches.MaxStock, problem),
+                Flag(json, pouch.Key, "weightless", d.Weightless, problem));
 
             // Never changed by the player, so it follows the default.
             if (version < 2 && FirstPrices.TryGetValue(pouch.Key, out var first) && result[pouch.Key].Price == first)
@@ -360,6 +367,7 @@ public static class SettingsFile
                 ["colour"] = s.Colour,
                 ["specialSlot"] = s.SpecialSlot,
                 ["secureContainer"] = s.SecureContainer,
+                ["weightless"] = s.Weightless,
             };
         }
 

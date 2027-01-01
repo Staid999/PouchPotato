@@ -20,7 +20,7 @@ using Timer = System.Threading.Timer;
 /// <summary>
 /// Puts the mod's settings on the F12 page. It edits config.json in the server mod's folder. The server watches that file, and SIC edits it too.
 /// </summary>
-[BepInPlugin(Guid, "Pouch Potato", "1.2.0-alpha.3")]
+[BepInPlugin(Guid, "Pouch Potato", "1.2.0-alpha.4")]
 [BepInDependency(F12MenuStyle.MenuGuid, BepInDependency.DependencyFlags.SoftDependency)] // Only so that it loads first.
 public sealed class Plugin : BasePlugin
 {
@@ -31,7 +31,7 @@ public sealed class Plugin : BasePlugin
         ConfigEntry<bool> Enabled, ConfigEntry<bool> OnlyOne, ConfigEntry<string> Variation, ConfigEntry<int> Width, ConfigEntry<int> Height,
         ConfigEntry<int> Price, ConfigEntry<string> Trader, ConfigEntry<string> Colour,
         ConfigEntry<bool> SpecialSlot, ConfigEntry<int> LoyaltyLevel, ConfigEntry<int> Stock,
-        ConfigEntry<bool> SecureContainer,
+        ConfigEntry<bool> SecureContainer, ConfigEntry<bool> Weightless,
         ConfigEntry<string> Payment, (ConfigEntry<string> Item, ConfigEntry<int> Amount)[] Barter)
     {
         public BarterList BarterNow => new(Barter.Select(b => new BarterItem(b.Item.Value, b.Amount.Value)));
@@ -68,6 +68,15 @@ public sealed class Plugin : BasePlugin
         catch (Exception e)
         {
             Log.LogWarning($"Pouches in special slots will show their contents beside the slot: {e.Message}");
+        }
+
+        try
+        {
+            MakeContentsWeightless();
+        }
+        catch (Exception e)
+        {
+            Log.LogWarning($"Weightless contents will not work: {e.Message}");
         }
 
         try
@@ -195,6 +204,9 @@ public sealed class Plugin : BasePlugin
     private static void KeepPouchesClosed() => new Harmony(Guid).PatchAll(typeof(ClosedInSpecialSlots));
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void MakeContentsWeightless() => new Harmony(Guid).PatchAll(typeof(WeightlessContents));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static void RefreshTradersAfterChanges(string file)
     {
         FreshStock.ConfigFile = file;
@@ -259,6 +271,8 @@ public sealed class Plugin : BasePlugin
                 "On: pouch is allowed and kept on death. Off: pouch is not allowed. Take it out first.", 400)),
             SecureContainer: Config.Bind(section, "Fits in secure container", d.SecureContainer, Restart(
                 "On: pouch and its contents are allowed. Off: pouch not allowed, original game restrictions apply to loose items. Take out anything restricted first.", 350)),
+            Weightless: Config.Bind(section, "Weightless contents", d.Weightless, Restart(
+                "On: what is inside weighs nothing. The pouch itself keeps its own weight.", 325)),
             Width: Config.Bind(section, "Width", d.Width, Restart(
                 "Slots across. Empty your pouches before making them smaller.", 300,
                 new AcceptableValueRange<int>(1, Pouches.MaxWidth))),
@@ -298,6 +312,7 @@ public sealed class Plugin : BasePlugin
         LiveText.Set(rows.SecureContainer, () => Notes.SecureContainer(rows.SecureContainer.Value),
             () => InUse()?.SecureContainer == true && !rows.SecureContainer.Value
                 ? "Take these pouches out of your secure container before you restart, and any loose items the original game restricts." : null);
+        LiveText.Set(rows.Weightless, () => Notes.Weightless(rows.Weightless.Value));
         LiveText.Set(rows.Width, () => $"Slots across, {Slots()}", () => rows.Width.Value < InUse()?.Width ? Smaller : null);
         LiveText.Set(rows.Height, () => $"Slots down, {Slots()}", () => rows.Height.Value < InUse()?.Height ? Smaller : null);
         LiveText.Set(rows.Colour, () => "The pouch's background square in your stash");
@@ -314,6 +329,7 @@ public sealed class Plugin : BasePlugin
         Put(rows.LoyaltyLevel, s => s with { LoyaltyLevel = rows.LoyaltyLevel.Value });
         Put(rows.Stock, s => s with { Stock = rows.Stock.Value });
         Put(rows.SecureContainer, s => s with { SecureContainer = rows.SecureContainer.Value });
+        Put(rows.Weightless, s => s with { Weightless = rows.Weightless.Value });
         Put(rows.SpecialSlot, s => s with { SpecialSlot = rows.SpecialSlot.Value });
         Put(rows.Payment, s => s with { Payment = rows.Payment.Value });
         for (var i = 0; i < rows.Barter.Length; i++)
@@ -421,6 +437,7 @@ public sealed class Plugin : BasePlugin
                 rows.Colour.Value = s.Colour;
                 rows.SpecialSlot.Value = s.SpecialSlot;
                 rows.SecureContainer.Value = s.SecureContainer;
+                rows.Weightless.Value = s.Weightless;
                 rows.LoyaltyLevel.Value = s.LoyaltyLevel;
                 rows.Stock.Value = s.Stock;
                 rows.Payment.Value = s.Payment;
