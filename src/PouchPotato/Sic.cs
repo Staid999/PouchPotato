@@ -69,6 +69,9 @@ public sealed class SicPage
     [JsonPropertyName("snacks")]
     public SicPouch? Snacks { get; set; }
 
+    [JsonPropertyName("scavJunk")]
+    public SicPouch? Junk { get; set; }
+
     private SicPouch? Section(string key) => key switch
     {
         "magazines" => Magazines ??= new SicPouch(),
@@ -78,6 +81,7 @@ public sealed class SicPage
         "attachments" => Attachments ??= new SicPouch(),
         "meds" => Meds ??= new SicPouch(),
         "snacks" => Snacks ??= new SicPouch(),
+        "junk" => Junk ??= new SicPouch(),
         _ => throw new InvalidOperationException($"No SIC section for {key}."),
     };
 

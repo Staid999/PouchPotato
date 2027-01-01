@@ -101,9 +101,16 @@ public static class Pouches
     public const int MaxHeight = 20;
     public const int MaxPrice = 100_000_000;
 
-    /// <summary>Every trader here has these.</summary>
+    /// <summary>Every trader here has these, apart from Fence.</summary>
     public static readonly int[] LoyaltyLevels = [1, 2, 3, 4];
     public const int MaxLoyaltyLevel = 4;
+
+    /// <summary>He works differently from the other traders: his levels are about scav karma, and his offers are never on the flea market.</summary>
+    public const string Fence = "Fence";
+    private const int MaxFenceLevel = 2;
+
+    /// <summary>The level that is really needed. A level the trader doesn't have would mean nobody can ever buy them.</summary>
+    public static int LevelAt(string trader, int level) => trader == Fence ? Math.Min(level, MaxFenceLevel) : level;
 
     /// <summary>In the order they are listed in the menu and in config.json.</summary>
     public static readonly IReadOnlyList<PouchType> All =
@@ -129,10 +136,13 @@ public static class Pouches
         new("snacks", "Snacks", "food and drink",
             ["Original", "Cool Bag", "Popcorn", "Mint Choc Chip", "Scav & Vinegar", "Dark Raid"],
             new(true, false, "Original", 5, 5, 2_000_000, "Jaeger", "Blue")),
+        new("junk", "Scav Junk", "barter items",
+            ["Scav Works", "Trash Panda", "I Am Bush", "Graphics Card", "Video Cassette", "Pickled Junk"],
+            new(true, false, "Scav Works", 5, 5, 2_000_000, Fence, "Olive")),
     ];
 
     public static readonly string[] Traders =
-        ["Prapor", "Therapist", "Skier", "Peacekeeper", "Mechanic", "Ragman", "Jaeger"];
+        ["Prapor", "Therapist", "Skier", "Peacekeeper", "Mechanic", "Ragman", "Jaeger", Fence];
 
     /// <summary>The names players see, and the names the game uses.</summary>
     public static readonly IReadOnlyList<KeyValuePair<string, string>> Colours =
@@ -186,6 +196,18 @@ public static class Notes
     public static string SecureContainer(bool on) =>
         on ? "Pouch and its contents are allowed" : "Pouch not allowed, original game restrictions apply";
 
+    public static string Trader(string trader) => trader switch
+    {
+        "Jaeger" => "Jaeger has to be unlocked first",
+        Pouches.Fence => "Fence's offers are not on the flea market",
+        _ => "Who sells them",
+    };
+
+    public static string LoyaltyLevel(string trader, int level) =>
+        trader != Pouches.Fence ? "Needed to buy them"
+        : Pouches.LevelAt(trader, level) < level ? "Fence has 2 levels, so this counts as level 2"
+        : level == 1 ? "Needed to buy them" : "Needs 6 scav karma";
+
     public static string Payment(string payment) => payment switch
     {
         Payments.Barter => "Traders swap them for all of the barter items below",
@@ -207,9 +229,9 @@ public static class Notes
 public static class SettingsFile
 {
     // Goes up when defaults change, so that a config.json from before can follow them once.
-    // 2: the prices all became the same. 3: pouches fit in special slots.
+    // 2: the prices all became the same. 3: pouches fit in special slots. 4: the Scav Junk pouch is new.
     private const string DefaultsKey = "defaultsVersion";
-    private const int DefaultsVersion = 3;
+    private const int DefaultsVersion = 4;
 
     // Default prices before version 2. A config.json without DefaultsKey was written with these.
     private static readonly Dictionary<string, int> FirstPrices = new()

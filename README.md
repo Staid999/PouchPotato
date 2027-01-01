@@ -23,12 +23,14 @@ Everything can be changed in the game or in the launcher.
 | Attachments | Weapon attachments | Mechanic |
 | Meds | Medical items | Therapist |
 | Snacks | Food and drink | Jaeger |
+| Scav Junk | Barter items, the same as the Lucky Scav Junk box | Fence |
 
 - 5 x 5 storage, 2,000,000 roubles, loyalty level 1. These are only the defaults
 - Fits in the secure container and in special slots, empty or full. Each pouch has a switch for both
 - While a pouch is allowed in the secure container, everything it can hold can also go straight in: ammo and ammo packs,
-  magazines (loaded or not), attachments, grenades, armour plates, meds, food and drink
-- Sold by the trader for roubles, barter items or either, and listed on the flea market
+  magazines (loaded or not), attachments, grenades, armour plates, meds, food and drink, barter items
+- Sold by the trader for roubles, barter items or either, and listed on the flea market (not for Fence, the game never
+  lists his offers there)
 
 ## Settings
 

@@ -20,7 +20,7 @@ using Timer = System.Threading.Timer;
 /// <summary>
 /// Puts the mod's settings on the F12 page. It edits config.json in the server mod's folder. The server watches that file, and SIC edits it too.
 /// </summary>
-[BepInPlugin(Guid, "Pouch Potato", "1.1.0")]
+[BepInPlugin(Guid, "Pouch Potato", "1.2.0-alpha.1")]
 [BepInDependency(F12MenuStyle.MenuGuid, BepInDependency.DependencyFlags.SoftDependency)] // Only so that it loads first.
 public sealed class Plugin : BasePlugin
 {
@@ -213,10 +213,10 @@ public sealed class Plugin : BasePlugin
                     "How many of that item.", 628 - (2 * slot),
                     new AcceptableValueRange<int>(1, BarterList.MaxAmount)))))],
             Trader: Config.Bind(section, "Trader", d.Trader, Live(
-                "Who sells them. Jaeger has to be unlocked first.", 500,
+                "Who sells them. Jaeger has to be unlocked first. Fence's offers are not on the flea market.", 500,
                 new AcceptableValueList<string>(Pouches.Traders))),
             LoyaltyLevel: Config.Bind(section, "Loyalty level", d.LoyaltyLevel, Live(
-                "The level you need with that trader to buy them.", 450,
+                "The level you need with that trader to buy them. Fence has 2, so 3 and 4 count as 2.", 450,
                 new AcceptableValueList<int>(Pouches.LoyaltyLevels))),
             SpecialSlot: Config.Bind(section, "Fits in special slots", d.SpecialSlot, Restart(
                 "On: pouch is allowed and kept on death. Off: pouch is not allowed. Take it out first.", 400)),
@@ -252,8 +252,8 @@ public sealed class Plugin : BasePlugin
             line => rows.Barter[line].Item.Value != BarterGoods.None,
             line => Payments.TakesBarter(rows.Payment.Value) && rows.Barter[line].Item.Value != BarterGoods.None
                 ? $"Trader wants {rows.Barter[line].Amount.Value} x {rows.Barter[line].Item.Value}" : "Not used"));
-        LiveText.Set(rows.Trader, () => rows.Trader.Value == "Jaeger" ? "Jaeger has to be unlocked first" : "Who sells them");
-        LiveText.Set(rows.LoyaltyLevel, () => "Needed to buy them");
+        LiveText.Set(rows.Trader, () => Notes.Trader(rows.Trader.Value));
+        LiveText.Set(rows.LoyaltyLevel, () => Notes.LoyaltyLevel(rows.Trader.Value, rows.LoyaltyLevel.Value));
         LiveText.Set(rows.SpecialSlot, () => Notes.SpecialSlot(rows.SpecialSlot.Value),
             () => InUse()?.SpecialSlot == true && !rows.SpecialSlot.Value
                 ? "Take these pouches out of your special slots before you restart." : null);

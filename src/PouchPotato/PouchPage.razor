@@ -155,7 +155,7 @@
                     </div>
 
                     <div class="pp-row">
-                        <label class="pp-label" for="@(id + "-trader")">Trader</label>
+                        <label class="pp-label" for="@(id + "-trader")">Trader<span class="pp-note">@Notes.Trader(form.Trader)</span></label>
                         <select id="@(id + "-trader")" class="sic-input" value="@form.Trader" @onchange="e => Change(() => form.Trader = Text(e))">
                             @foreach (var name in Pouches.Traders)
                             {
@@ -165,7 +165,7 @@
                     </div>
 
                     <div class="pp-row">
-                        <label class="pp-label" for="@(id + "-loyalty")">Loyalty level<span class="pp-note">Needed to buy them</span></label>
+                        <label class="pp-label" for="@(id + "-loyalty")">Loyalty level<span class="pp-note">@Notes.LoyaltyLevel(form.Trader, int.Parse(form.LoyaltyLevel))</span></label>
                         <select id="@(id + "-loyalty")" class="sic-input" value="@form.LoyaltyLevel" @onchange="e => Change(() => form.LoyaltyLevel = Text(e))">
                             @foreach (var level in Pouches.LoyaltyLevels)
                             {

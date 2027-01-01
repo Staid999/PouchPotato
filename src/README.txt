@@ -1,4 +1,4 @@
-Pouch Potato 1.1.0, for SPT 5.0.x
+Pouch Potato 1.2.0-alpha.1, for SPT 5.0.x
 
 A set of pouches in one mod, each with several textures to choose from:
 
@@ -10,9 +10,11 @@ A set of pouches in one mod, each with several textures to choose from:
   Attachments       weapon attachments       5 x 5   2,000,000   Mechanic
   Meds              medical items            5 x 5   2,000,000   Therapist
   Snacks            food and drink           5 x 5   2,000,000   Jaeger
+  Scav Junk         barter items             5 x 5   2,000,000   Fence
 
 Sizes are width x height. Prices are in roubles. All are sold at loyalty level 1
-by default.
+by default. Scav Junk holds the same things as the game's Lucky Scav Junk box: barter items,
+posters, documents and special equipment.
 Everything in the table can be changed in the game or in the launcher.
 
 INSTALL
@@ -45,7 +47,7 @@ Each pouch has:
   Payment             Roubles, Barter items, or Roubles or barter (Roubles by default)
   Price               in roubles
   Barter items        up to five different ones, each with an amount from 1 to 100
-  Trader              Prapor, Therapist, Skier, Peacekeeper, Mechanic, Ragman or Jaeger
+  Trader              Prapor, Therapist, Skier, Peacekeeper, Mechanic, Ragman, Jaeger or Fence
   Loyalty level       the level you need with that trader to buy them, 1 to 4
   Background colour   Blue, Red, Orange, Olive, Green, Violet, Black or None (plain)
 
@@ -63,6 +65,11 @@ the next time you start the game.
 Pouches you already own always keep working, even if you stop selling them.
 Empty your pouches before making them smaller.
 
+FENCE
+Fence changes his stock every few minutes. The pouches stay in it: the mod puts them back each time.
+He has two loyalty levels, and level 2 needs 6 scav karma. Levels 3 and 4 count as level 2.
+The game never lists his offers on the flea market, so pouches he sells are not there.
+
 BARTER
 Traders can take roubles for a pouch, barter items, or either. With "Roubles or barter", the
 trader has two offers for each pouch, and you pick one. The trader wants everything in the list
@@ -75,7 +82,7 @@ If a pouch is sold for barter items only, pick at least one. Until then it is no
 SECURE CONTAINER
 Every pouch fits in every secure container, empty or full. For that to work, the things a pouch
 holds can go straight in as well: ammo and ammo packs, magazines (loaded or not), attachments,
-grenades, armour plates, meds, food and drink.
+grenades, armour plates, meds, food and drink, barter items.
 Each pouch has a switch for this. Off keeps that pouch out, and the original game restrictions
 apply to loose items again. Before you turn it off, take the pouch out of your secure container, and
 any loose items the original game restricts.
@@ -110,6 +117,7 @@ Raw Plank Wall, Brown Planks 09, Plywood, Poly Wool Herringbone, Fabric Leather 
 Metal Plate, Metal Plate 02, Blue Metal Plate, Green Metal Rust, Rust Coarse 01, Rusty Metal
 03, 04 and 05, Rusty Metal Grid, Rusty Metal Sheet, Rusted Shutter and Corrugated Iron 03.
 Also the Khronos Flight Helmet sample model (CC0).
-Fonts: Rye, Limelight, Kalam, Black Ops One and Lilita One (SIL Open Font License).
-The emblems, badges and food brands are made up. The warning signs are props for the game,
+Fonts: Rye, Limelight, Kalam, Black Ops One, Lilita One, Archivo Black, Bowlby One, Russo One
+and Saira Stencil One (SIL Open Font License), Permanent Marker (Apache License 2.0).
+The emblems, badges and brands are made up. The warning signs are props for the game,
 not real safety signs.

@@ -10,7 +10,7 @@ public sealed record Look(
     public string BarterOfferId => OfferId[..^1] + "4";
 }
 
-/// <summary>Every look of every pouch, with the IDs and bundles they had as separate mods.</summary>
+/// <summary>Every look of every pouch, with their IDs and bundles.</summary>
 public static class Looks
 {
     /// <summary>By the pouch's key in config.json, in the same order as its variations in Settings.cs.</summary>
@@ -204,6 +204,33 @@ public static class Looks
                 "snacks_dark_raid", "Snacks (Dark Raid)",
                 "A compact pouch for food and drink. 85% cocoa, 15% gunpowder. One square a day.",
                 "snack_pack/item_container_snack_pouch_dark_raid.bundle"),
+        ],
+        ["junk"] =
+        [
+            new("6b17d92e4f6a0c83b5e1d901", "6b17d92e4f6a0c83b5e1d902", "6b17d92e4f6a0c83b5e1d903",
+                "junk_pouch_scav_works", "Scav Junk Pouch (Scav Works)",
+                "A compact pouch for barter items. A road worker's vest under new management. The site pass is real, but he isn't the man on it.",
+                "junk_pouch/item_container_junk_pouch_scav_works.bundle"),
+            new("6b17d92e4f6a0c83b5e1d911", "6b17d92e4f6a0c83b5e1d912", "6b17d92e4f6a0c83b5e1d913",
+                "junk_pouch_trash_panda", "Scav Junk Pouch (Trash Panda)",
+                "A compact pouch for barter items. It has been through your bins, and it has opinions.",
+                "junk_pouch/item_container_junk_pouch_trash_panda.bundle"),
+            new("6b17d92e4f6a0c83b5e1d921", "6b17d92e4f6a0c83b5e1d922", "6b17d92e4f6a0c83b5e1d923",
+                "junk_pouch_bush", "Scav Junk Pouch (I Am Bush)",
+                "A compact pouch for barter items. A completely normal bush. Please keep walking.",
+                "junk_pouch/item_container_junk_pouch_bush.bundle"),
+            new("6b17d92e4f6a0c83b5e1d931", "6b17d92e4f6a0c83b5e1d932", "6b17d92e4f6a0c83b5e1d933",
+                "junk_pouch_graphics_card", "Scav Junk Pouch (Graphics Card)",
+                "A compact pouch for barter items. Two fans, no drivers. Used once, for mining.",
+                "junk_pouch/item_container_junk_pouch_graphics_card.bundle"),
+            new("6b17d92e4f6a0c83b5e1d941", "6b17d92e4f6a0c83b5e1d942", "6b17d92e4f6a0c83b5e1d943",
+                "junk_pouch_video_cassette", "Scav Junk Pouch (Video Cassette)",
+                "A compact pouch for barter items. Scav Wedding 1994, taped over with a boss fight. Rewind or else.",
+                "junk_pouch/item_container_junk_pouch_video_cassette.bundle"),
+            new("6b17d92e4f6a0c83b5e1d951", "6b17d92e4f6a0c83b5e1d952", "6b17d92e4f6a0c83b5e1d953",
+                "junk_pouch_pickled", "Scav Junk Pouch (Pickled Junk)",
+                "A compact pouch for barter items. Best served cold. May contain nuts. And bolts.",
+                "junk_pouch/item_container_junk_pouch_pickled.bundle"),
         ],
     };
 }

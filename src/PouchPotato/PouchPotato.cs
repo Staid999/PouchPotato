@@ -8,6 +8,7 @@ using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Spt.Mod;
 using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Services.Commerce;
 using SPTarkov.Server.Core.Services.Modding.Custom;
 using SPTarkov.Server.Web;
 using Path = System.IO.Path; // SPT has a Path as well.
@@ -20,7 +21,7 @@ public record ModMetadata : IModMetadata, IModBlazorMetadata
     public string Name { get; init; } = "Pouch Potato";
     public string Author { get; init; } = "PouchPotato";
     public List<string>? Contributors { get; init; }
-    public SemanticVersioning.Version Version { get; init; } = new("1.1.0");
+    public SemanticVersioning.Version Version { get; init; } = new("1.2.0-alpha.1");
     public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.0");
     public List<string>? Incompatibilities { get; init; }
     public Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; }
@@ -52,6 +53,7 @@ public class PouchPotatoLate(PouchService pouches) : IOnLoad
     {
         pouches.SetSpecialSlots();
         pouches.SetSecureContainers();
+        pouches.StockFence();
         return Task.CompletedTask;
     }
 }
@@ -62,6 +64,7 @@ public class PouchService(
     TemplateTable templates,
     TradersTable traders,
     CustomItemService customItems,
+    FenceService fence,
     ISptLogger<PouchService> logger)
 {
     // Game IDs
@@ -75,7 +78,7 @@ public class PouchService(
     private const string Anything = "54009119af1c881c07000029"; // The category that every item is in.
 
     /// <summary>What a pouch accepts. With a source case, it also accepts whatever that case does on this server.</summary>
-    private sealed record Contents(string ShortName, string OldMod, string[] Allowed, string[] Excluded, string? SourceCase = null);
+    private sealed record Contents(string ShortName, string? OldMod, string[] Allowed, string[] Excluded, string? SourceCase = null);
 
     private static readonly Dictionary<string, Contents> ContentsOf = new()
     {
@@ -93,6 +96,9 @@ public class PouchService(
             "5448f3a64bdc2d60728b456a", "5448f3ac4bdc2dce718b4569", "57864c8c245977548867e7f1",
         ], []),
         ["snacks"] = new("Snacks", "SnackPack", ["543be6674bdc2df1348b4569"], []),
+
+        // The same as the game's Lucky Scav Junk box.
+        ["junk"] = new("Junk", null, ["5448eb774bdc2d0a728b4567"], [], "5b7c710788a4506dec015957"),
     };
 
     private static readonly Dictionary<string, string> TraderIds = new()
@@ -104,9 +110,17 @@ public class PouchService(
         ["Mechanic"] = "5a7c2eca46aef81a7ca2145d",
         ["Ragman"] = "5ac3b934156ae10c4430e83c",
         ["Jaeger"] = "5c0647fdd443bc2504c2d371",
+        [Pouches.Fence] = "579dc571d53a0658a154fbec",
     };
 
+    /// <summary>One way to buy one pouch.</summary>
+    private sealed record Offer(MongoId Id, MongoId Pouch, int Level, List<BarterScheme> Cost);
+
     private readonly Lock _gate = new();
+
+    // What Fence should have of each type of pouch. He makes new stock every few minutes, so these are put back each time.
+    private readonly Dictionary<string, List<Offer>> _atFence = [];
+    private bool _fenceChanged;
 
     // Pouches this mod added. One that a separate mod already provides is left alone.
     private readonly HashSet<string> _mine = [];
@@ -148,7 +162,9 @@ public class PouchService(
                 var looks = Looks.ByPouch[pouch.Key];
                 if (looks.Any(l => templates.Items.ContainsKey(l.PouchId)))
                 {
-                    logger.Error($"[Pouch Potato] {pouch.Title}: the separate {contents.OldMod} mod is still installed, so it is used instead of these settings. Stop the server and delete the user\\mods\\{contents.OldMod} folder.");
+                    logger.Error(contents.OldMod is null
+                        ? $"[Pouch Potato] {pouch.Title}: another mod already adds these pouches, so it is used instead of these settings."
+                        : $"[Pouch Potato] {pouch.Title}: the separate {contents.OldMod} mod is still installed, so it is used instead of these settings. Stop the server and delete the user\\mods\\{contents.OldMod} folder.");
                     continue;
                 }
 
@@ -170,7 +186,11 @@ public class PouchService(
         }
 
         // F12 and SIC both save to config.json. Watching it means either one takes effect without a server restart.
-        _watch = new Timer(_ => ReadIfChanged(), null, 250, 250);
+        _watch = new Timer(_ =>
+        {
+            ReadIfChanged();
+            StockFence();
+        }, null, 250, 250);
     }
 
     /// <summary>Uses new settings at once. Players see the trader's side when they reopen the trader, and the rest after restarting the game.</summary>
@@ -303,7 +323,7 @@ public class PouchService(
 
     private static string Describe(PouchType pouch, PouchSettings s) => !s.IsSold
         ? $"{pouch.Title}: off. Not for sale, but any you already own keep working."
-        : $"{pouch.Title}: {(s.OnlyOneVariation ? $"only {s.Variation}" : $"{pouch.Variations.Length} variations")}, {s.Width}x{s.Height} ({s.Width * s.Height} slots), {Cost(s)} at {s.Trader} LL{s.LoyaltyLevel}{(s.SpecialSlot ? ", fits in special slots" : "")}";
+        : $"{pouch.Title}: {(s.OnlyOneVariation ? $"only {s.Variation}" : $"{pouch.Variations.Length} variations")}, {s.Width}x{s.Height} ({s.Width * s.Height} slots), {Cost(s)} at {s.Trader} LL{Pouches.LevelAt(s.Trader, s.LoyaltyLevel)}{(s.SpecialSlot ? ", fits in special slots" : "")}";
 
     // For the log, like "2000000 roubles each or 2 x Bolts".
     private static string Cost(PouchSettings s) => string.Join(" or ", new[]
@@ -624,12 +644,32 @@ public class PouchService(
         }
     }
 
-    // The server may be sending these lists to a player, so they are replaced rather than edited.
     private void Sell(PouchType pouch, PouchSettings s)
     {
         var looks = Looks.ByPouch[pouch.Key].Where(l => IsForSale(pouch, l, s) && templates.Items.ContainsKey(l.PouchId)).ToList();
         if (looks.Count == 0)
         {
+            return;
+        }
+
+        // Each way to buy is an offer of its own, the way the game does it.
+        var level = Pouches.LevelAt(s.Trader, s.LoyaltyLevel);
+        var offers = new List<Offer>();
+        if (Payments.TakesRoubles(s.Payment))
+        {
+            offers.AddRange(looks.Select(l => new Offer(l.OfferId, l.PouchId, level, [new BarterScheme { Count = s.Price, Template = Roubles }])));
+        }
+
+        if (Payments.TakesBarter(s.Payment) && BarterCost(pouch, s) is { Count: > 0 } items)
+        {
+            offers.AddRange(looks.Select(l => new Offer(l.BarterOfferId, l.PouchId, level, [.. items.Select(i => new BarterScheme { Count = i.Amount, Template = i.Id })])));
+        }
+
+        if (s.Trader == Pouches.Fence)
+        {
+            _atFence[pouch.Key] = offers;
+            _fenceChanged = true;
+            StockFence();
             return;
         }
 
@@ -639,32 +679,45 @@ public class PouchService(
             return;
         }
 
-        // Each way to buy is an offer of its own, the way the game does it.
-        var offers = new List<(string Id, string Pouch, List<BarterScheme> Cost)>();
-        if (Payments.TakesRoubles(s.Payment))
-        {
-            offers.AddRange(looks.Select(l => (l.OfferId, l.PouchId, new List<BarterScheme> { new() { Count = s.Price, Template = Roubles } })));
-        }
+        ReplaceOffers(assort, [pouch.Key], offers);
+        RefreshFlea(trader);
+    }
 
-        if (Payments.TakesBarter(s.Payment) && BarterCost(pouch, s) is { Count: > 0 } items)
+    /// <summary>Makes Fence's stock have the pouches it should have, and no others. Unlike other traders, he doesn't keep what he is given.</summary>
+    public void StockFence()
+    {
+        lock (_gate)
         {
-            offers.AddRange(looks.Select(l => (l.BarterOfferId, l.PouchId, items.Select(i => new BarterScheme { Count = i.Amount, Template = i.Id }).ToList())));
-        }
+            try
+            {
+                // He has no stock yet while the server is starting.
+                if (fence.GetMainFenceAssort() is not { } stock)
+                {
+                    return;
+                }
 
-        var prices = new Dictionary<MongoId, List<List<BarterScheme>>>(assort.BarterScheme);
-        var levels = new Dictionary<MongoId, int>(assort.LoyalLevelItems);
-        foreach (var offer in offers)
-        {
-            prices[offer.Id] = [offer.Cost];
-            levels[offer.Id] = s.LoyaltyLevel;
+                List<Offer> offers = [.. _atFence.Values.SelectMany(o => o)];
+                if (_fenceChanged || offers.Any(offer => !stock.BarterScheme.ContainsKey(offer.Id)))
+                {
+                    ReplaceOffers(stock, Looks.ByPouch.Keys, offers);
+                    _fenceChanged = false;
+                }
+            }
+            catch (Exception)
+            {
+                // The server was changing his stock at the same moment. The next look, a quarter of a second later, gets it.
+            }
         }
+    }
 
-        // Prices first: an offer without a price would be an error, a price without an offer is not.
-        assort.BarterScheme = prices;
-        assort.LoyalLevelItems = levels;
-        assort.Items =
+    // Takes away every offer for these types of pouches, and adds the new ones. The lists are replaced rather than edited,
+    // because the server may be sending them to a player.
+    private static void ReplaceOffers(TraderAssort assort, IEnumerable<string> types, List<Offer> offers)
+    {
+        var old = types.SelectMany(type => Looks.ByPouch[type]).SelectMany(l => new MongoId[] { l.OfferId, l.BarterOfferId }).ToHashSet();
+        List<Item> items =
         [
-            .. assort.Items,
+            .. assort.Items.Where(item => !old.Contains(item.Id)),
             .. offers.Select(offer => new Item
             {
                 Id = offer.Id,
@@ -674,7 +727,19 @@ public class PouchService(
                 Upd = new Upd { UnlimitedCount = true, StackObjectsCount = 999999 },
             }),
         ];
-        RefreshFlea(trader);
+        var prices = assort.BarterScheme.Where(price => !old.Contains(price.Key)).ToDictionary(price => price.Key, price => price.Value);
+        var levels = assort.LoyalLevelItems.Where(level => !old.Contains(level.Key)).ToDictionary(level => level.Key, level => level.Value);
+        foreach (var offer in offers)
+        {
+            // Copies, because the server can change the prices in Fence's stock.
+            prices[offer.Id] = [[.. offer.Cost.Select(cost => cost with { })]];
+            levels[offer.Id] = offer.Level;
+        }
+
+        // An offer without a price would be an error, a price without an offer is not. So prices are the first to be added.
+        assort.LoyalLevelItems = levels;
+        assort.BarterScheme = prices;
+        assort.Items = items;
     }
 
     // Empty if there is nothing to swap for, or if one of the items can't be found.
@@ -701,16 +766,17 @@ public class PouchService(
     // Takes away both offers of every look.
     private void StopSelling(PouchType pouch, string traderName)
     {
-        if (traders.GetValueOrDefault(TraderIds[traderName]) is not { Assort: { } assort } trader)
+        if (traderName == Pouches.Fence)
         {
-            return;
+            _atFence.Remove(pouch.Key);
+            _fenceChanged = true;
+            StockFence();
         }
-
-        var offers = Looks.ByPouch[pouch.Key].SelectMany(l => new MongoId[] { l.OfferId, l.BarterOfferId }).ToHashSet();
-        assort.Items = assort.Items.Where(i => !offers.Contains(i.Id)).ToList();
-        assort.BarterScheme = assort.BarterScheme.Where(b => !offers.Contains(b.Key)).ToDictionary(b => b.Key, b => b.Value);
-        assort.LoyalLevelItems = assort.LoyalLevelItems.Where(l => !offers.Contains(l.Key)).ToDictionary(l => l.Key, l => l.Value);
-        RefreshFlea(trader);
+        else if (traders.GetValueOrDefault(TraderIds[traderName]) is { Assort: { } assort } trader)
+        {
+            ReplaceOffers(assort, [pouch.Key], []);
+            RefreshFlea(trader);
+        }
     }
 
     // Trader offers are listed on the flea market too. This makes the server list them again.
