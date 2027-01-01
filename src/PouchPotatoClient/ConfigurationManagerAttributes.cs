@@ -8,5 +8,6 @@ internal sealed class ConfigurationManagerAttributes
     public int? Order;
     public bool? ReadOnly;
     public bool? HideDefaultButton;
+    public bool? ShowRangeAsPercent;
 #pragma warning restore CS0649
 }

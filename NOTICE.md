@@ -11,6 +11,7 @@ The source code is MIT licensed. See [LICENSE](LICENSE).
   Plate 02, Blue Metal Plate, Green Metal Rust, Rust Coarse 01, Rusty Metal 03, 04 and 05, Rusty Metal Grid, Rusty Metal
   Sheet, Rusted Shutter and Corrugated Iron 03.
 - **Model:** the Khronos Flight Helmet sample (CC0).
-- **Fonts:** Rye, Limelight, Kalam, Black Ops One and Lilita One (SIL Open Font License).
+- **Fonts:** Rye, Limelight, Kalam, Black Ops One, Lilita One, Archivo Black, Bowlby One, Russo One and Saira Stencil
+  One (SIL Open Font License), Permanent Marker (Apache License 2.0) and DejaVu Sans (Bitstream Vera license).
 
-The emblems, badges and food brands are made up. The warning signs are props for the game, not real safety signs.
+The emblems, badges and brands are made up. The warning signs are props for the game, not real safety signs.

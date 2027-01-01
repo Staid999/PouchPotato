@@ -6,8 +6,8 @@ using System.Linq;
 namespace PouchPotato.Shared;
 
 /// <summary>
-/// What traders can take for a pouch: the game's barter items, food and drinks that can be sold on the flea market, and Physical Bitcoin.
-/// Not dogtags, posters or anything for a quest. The names are the game's English ones. They are saved in config.json,
+/// What traders can take for a pouch: the game's barter items, food and drinks that can be sold on the flea market, and
+/// Physical Bitcoin, GP coin and Lega Medal. Not dogtags, posters or anything for a quest. The names are the game's English ones. They are saved in config.json,
 /// so a name that changes here has to be kept working there.
 /// </summary>
 public static class BarterGoods
@@ -15,7 +15,7 @@ public static class BarterGoods
     /// <summary>An empty slot in a pouch's list.</summary>
     public const string None = "None";
 
-    /// <summary>Main category and category, like in the handbook, then name and item ID.</summary>
+    /// <summary>Main category and category, like in the handbook, then name and item ID. Only GP coin is under Money there.</summary>
     public static readonly IReadOnlyList<(string Main, string Category, (string Name, string Id)[] Items)> ByCategory =
     [
         ("Barter items", "Building materials",
@@ -275,7 +275,9 @@ public static class BarterGoods
             ("Golden egg", "62a09cfe4f842e1bd12da3e4"),
             ("Golden neck chain", "5734758f24597738025ee253"),
             ("Golden rooster figurine", "5bc9bc53d4351e00367fbcee"),
+            ("GP coin", "5d235b4d86f7742e017bc88a"),
             ("Horse figurine", "573478bc24597738002c6175"),
+            ("Lega Medal", "6656560053eaaa7a23349c86"),
             ("LM KC-130 model aircraft", "6a4ce086b5644e9f0a08d08a"),
             ("Loot Lord plushie", "60b0f7057897d47c5b04ab94"),
             ("Mazoni golden dumbbell", "6937edb912d456a817083e82"),

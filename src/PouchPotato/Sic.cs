@@ -69,6 +69,9 @@ public sealed class SicPage
     [JsonPropertyName("snacks")]
     public SicPouch? Snacks { get; set; }
 
+    [JsonPropertyName("scavJunk")]
+    public SicPouch? Junk { get; set; }
+
     private SicPouch? Section(string key) => key switch
     {
         "magazines" => Magazines ??= new SicPouch(),
@@ -78,6 +81,7 @@ public sealed class SicPage
         "attachments" => Attachments ??= new SicPouch(),
         "meds" => Meds ??= new SicPouch(),
         "snacks" => Snacks ??= new SicPouch(),
+        "junk" => Junk ??= new SicPouch(),
         _ => throw new InvalidOperationException($"No SIC section for {key}."),
     };
 
@@ -105,6 +109,7 @@ public sealed class SicPage
             section.Trader = s.Trader;
             section.Traders = [.. Pouches.Traders];
             section.LoyaltyLevel = s.LoyaltyLevel;
+            section.Stock = s.Stock;
             section.Colour = s.Colour;
             section.Colours = [.. Pouches.ColourNames];
             section.SpecialSlot = s.SpecialSlot;
@@ -121,6 +126,7 @@ public sealed class SicPage
                 "Off: pouch not allowed, original game restrictions apply",
                 "Before turning it off: take these pouches out, and any loose items the original game restricts",
             ];
+            section.Weightless = s.Weightless;
         }
 
         return this;
@@ -155,7 +161,9 @@ public sealed class SicPage
                     Barter(2, s.BarterItem3, s.BarterAmount3),
                     Barter(3, s.BarterItem4, s.BarterAmount4),
                     Barter(4, s.BarterItem5, s.BarterAmount5),
-                ]));
+                ]),
+                Number("stock", s.Stock, now.Stock, Pouches.MaxStock),
+                s.Weightless ?? now.Weightless);
 
             // Clearing the box is the same as typing None.
             BarterItem Barter(int slot, string? item, int? amount) => new(
@@ -263,6 +271,9 @@ public sealed class SicPouch
     [JsonPropertyName("loyaltyLevel")]
     public int? LoyaltyLevel { get; set; }
 
+    [JsonPropertyName("stock")]
+    public int? Stock { get; set; }
+
     [JsonPropertyName("fits in special slots (restart the game)")]
     public bool? SpecialSlot { get; set; }
 
@@ -275,6 +286,9 @@ public sealed class SicPouch
 
     [JsonPropertyName("Secure container: on and off explained")]
     public List<string> SecureContainerText { get; set; } = [];
+
+    [JsonPropertyName("weightless contents (restart the game)")]
+    public bool? Weightless { get; set; }
 
     [JsonPropertyName("width (restart the game)")]
     public int? Width { get; set; }

@@ -155,7 +155,7 @@
                     </div>
 
                     <div class="pp-row">
-                        <label class="pp-label" for="@(id + "-trader")">Trader</label>
+                        <label class="pp-label" for="@(id + "-trader")">Trader<span class="pp-note">@Notes.Trader(form.Trader)</span></label>
                         <select id="@(id + "-trader")" class="sic-input" value="@form.Trader" @onchange="e => Change(() => form.Trader = Text(e))">
                             @foreach (var name in Pouches.Traders)
                             {
@@ -165,13 +165,19 @@
                     </div>
 
                     <div class="pp-row">
-                        <label class="pp-label" for="@(id + "-loyalty")">Loyalty level<span class="pp-note">Needed to buy them</span></label>
+                        <label class="pp-label" for="@(id + "-loyalty")">Loyalty level<span class="pp-note">@Notes.LoyaltyLevel(form.Trader, int.Parse(form.LoyaltyLevel))</span></label>
                         <select id="@(id + "-loyalty")" class="sic-input" value="@form.LoyaltyLevel" @onchange="e => Change(() => form.LoyaltyLevel = Text(e))">
                             @foreach (var level in Pouches.LoyaltyLevels)
                             {
                                 <option value="@level">Level @level</option>
                             }
                         </select>
+                    </div>
+
+                    <div class="pp-row">
+                        <label class="pp-label" for="@(id + "-stock")">Stock<span class="pp-note">@Notes.Stock(form.Trader, PouchForm.Number(form.Stock, Pouches.MaxStock), form.Payment)</span></label>
+                        <input id="@(id + "-stock")" type="number" min="1" max="@Pouches.MaxStock" class="@InputClass(form.Stock, Pouches.MaxStock)"
+                               value="@form.Stock" @oninput="e => Change(() => form.Stock = Text(e))" />
                     </div>
 
                     <h3 class="pp-when pp-when-restart">Restart the game to see changes</h3>
@@ -201,6 +207,15 @@
                     {
                         <p class="pp-warning">Take these pouches out of your secure container before you save, and any loose items the original game restricts.</p>
                     }
+
+                    <div class="pp-row">
+                        <span class="pp-label">Weightless contents<span class="pp-note">@Notes.Weightless(form.Weightless)</span></span>
+                        <button type="button" role="switch" class="sic-switch" aria-checked="@OnOff(form.Weightless)" aria-label="@($"{pouch.Title}: weightless contents")"
+                                @onclick="() => Change(() => form.Weightless = !form.Weightless)">
+                            @(form.Weightless ? "On" : "Off")
+                            <span class="sic-switch-track"></span>
+                        </button>
+                    </div>
 
                     <div class="pp-row">
                         <span class="pp-label">Size<span class="pp-note">@SlotsText(form)</span></span>
@@ -327,10 +342,10 @@
             form.Set(settings[key]); // An item that got in twice, once from here and once from F12, is one line now.
         }
 
-        var needsGameRestart = settings.Any(s => (s.Value.Width, s.Value.Height, s.Value.Colour, s.Value.SpecialSlot, s.Value.SecureContainer)
-            != (before[s.Key].Width, before[s.Key].Height, before[s.Key].Colour, before[s.Key].SpecialSlot, before[s.Key].SecureContainer));
+        var needsGameRestart = settings.Any(s => (s.Value.Width, s.Value.Height, s.Value.Colour, s.Value.SpecialSlot, s.Value.SecureContainer, s.Value.Weightless)
+            != (before[s.Key].Width, before[s.Key].Height, before[s.Key].Colour, before[s.Key].SpecialSlot, before[s.Key].SecureContainer, before[s.Key].Weightless));
         _message = needsGameRestart
-            ? "Saved. Restart the game for the size, colour, special slots and secure container. For anything else, reopen the trader."
+            ? "Saved. Restart the game for the size, colour, special slots, secure container and weight. For anything else, reopen the trader."
             : "Saved. Reopen the trader to see it.";
         _messageClass = "pp-good";
     }

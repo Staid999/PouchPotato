@@ -16,7 +16,7 @@ namespace PouchPotato.Shared;
 public sealed record PouchSettings(
     bool Enabled, bool OnlyOneVariation, string Variation, int Width, int Height, int Price, string Trader, string Colour,
     bool SpecialSlot = true, int LoyaltyLevel = 1, bool SecureContainer = true,
-    string Payment = Payments.Roubles, BarterList? Barter = null)
+    string Payment = Payments.Roubles, BarterList? Barter = null, int Stock = 1, bool Weightless = false)
 {
     public BarterList Barter { get; init; } = Barter ?? BarterList.Empty;
 
@@ -55,7 +55,7 @@ public sealed class BarterList : IEquatable<BarterList>
     /// <summary>How many different items a trader can want for one pouch.</summary>
     public const int Slots = 5;
 
-    public const int MaxAmount = 100;
+    public const int MaxAmount = 500;
 
     public static readonly BarterList Empty = new([]);
 
@@ -101,9 +101,22 @@ public static class Pouches
     public const int MaxHeight = 20;
     public const int MaxPrice = 100_000_000;
 
-    /// <summary>Every trader here has these.</summary>
+    /// <summary>The most that a trader can have of one type of pouch, all its textures together.</summary>
+    public const int MaxStock = 100;
+
+    /// <summary>The server gives this name to pouches with weightless contents, and the game looks for it. Players never see it.</summary>
+    public const string WeightlessName = "pouch_potato_weightless";
+
+    /// <summary>Every trader here has these, apart from Fence.</summary>
     public static readonly int[] LoyaltyLevels = [1, 2, 3, 4];
     public const int MaxLoyaltyLevel = 4;
+
+    /// <summary>He works differently from the other traders: his levels are about scav karma, and his offers are never on the flea market.</summary>
+    public const string Fence = "Fence";
+    private const int MaxFenceLevel = 2;
+
+    /// <summary>The level that is really needed. A level the trader doesn't have would mean nobody can ever buy them.</summary>
+    public static int LevelAt(string trader, int level) => trader == Fence ? Math.Min(level, MaxFenceLevel) : level;
 
     /// <summary>In the order they are listed in the menu and in config.json.</summary>
     public static readonly IReadOnlyList<PouchType> All =
@@ -129,10 +142,13 @@ public static class Pouches
         new("snacks", "Snacks", "food and drink",
             ["Original", "Cool Bag", "Popcorn", "Mint Choc Chip", "Scav & Vinegar", "Dark Raid"],
             new(true, false, "Original", 5, 5, 2_000_000, "Jaeger", "Blue")),
+        new("junk", "Scav Junk", "barter items",
+            ["Scav Works", "Trash Panda", "I Am Bush", "Graphics Card", "Video Cassette", "Pickled Junk"],
+            new(true, false, "Scav Works", 5, 5, 2_000_000, Fence, "Olive")),
     ];
 
     public static readonly string[] Traders =
-        ["Prapor", "Therapist", "Skier", "Peacekeeper", "Mechanic", "Ragman", "Jaeger"];
+        ["Prapor", "Therapist", "Skier", "Peacekeeper", "Mechanic", "Ragman", "Jaeger", "Ref", Fence];
 
     /// <summary>The names players see, and the names the game uses.</summary>
     public static readonly IReadOnlyList<KeyValuePair<string, string>> Colours =
@@ -186,6 +202,26 @@ public static class Notes
     public static string SecureContainer(bool on) =>
         on ? "Pouch and its contents are allowed" : "Pouch not allowed, original game restrictions apply";
 
+    public static string Weightless(bool on) => on ? "What is inside weighs nothing" : "What is inside has its normal weight";
+
+    public static string Trader(string trader) => trader switch
+    {
+        Pouches.Fence => "Fence's offers are not on the flea market",
+        "Therapist" or "Ragman" => "Who sells them", // The first ones a new player gets.
+        _ => $"{trader} has to be unlocked first",
+    };
+
+    public static string LoyaltyLevel(string trader, int level) =>
+        trader != Pouches.Fence ? "Needed to buy them"
+        : Pouches.LevelAt(trader, level) < level ? "Fence has 2 levels, so this counts as level 2"
+        : level == 1 ? "Needed to buy them" : "Needs 6 scav karma";
+
+    /// <param name="stock">Null while it isn't a number that can be used.</param>
+    public static string Stock(string trader, int? stock, string payment) =>
+        (stock is null ? "How many there are"
+            : payment == Payments.RoublesOrBarter ? $"{stock} for roubles and {stock} for barter"
+            : $"{stock} in total") + $" until {trader} restocks";
+
     public static string Payment(string payment) => payment switch
     {
         Payments.Barter => "Traders swap them for all of the barter items below",
@@ -207,9 +243,10 @@ public static class Notes
 public static class SettingsFile
 {
     // Goes up when defaults change, so that a config.json from before can follow them once.
-    // 2: the prices all became the same. 3: pouches fit in special slots.
+    // 2: the prices all became the same. 3: pouches fit in special slots. 4: the Scav Junk pouch is new. 5: stock is limited.
+    // 6: weightless contents are new.
     private const string DefaultsKey = "defaultsVersion";
-    private const int DefaultsVersion = 3;
+    private const int DefaultsVersion = 6;
 
     // Default prices before version 2. A config.json without DefaultsKey was written with these.
     private static readonly Dictionary<string, int> FirstPrices = new()
@@ -276,7 +313,9 @@ public static class SettingsFile
                 Flag(json, pouch.Key, "secureContainer", d.SecureContainer, problem),
                 Choice(json, pouch.Key, json.ContainsKey("payment") ? "payment" : "soldFor", d.Payment, Payments.Names, problem,
                     name => name.Equals("Both", StringComparison.OrdinalIgnoreCase) ? Payments.RoublesOrBarter : name),
-                Barter(json, pouch.Key, problem));
+                Barter(json, pouch.Key, problem),
+                Number(json, pouch.Key, "stock", d.Stock, Pouches.MaxStock, problem),
+                Flag(json, pouch.Key, "weightless", d.Weightless, problem));
 
             // Never changed by the player, so it follows the default.
             if (version < 2 && FirstPrices.TryGetValue(pouch.Key, out var first) && result[pouch.Key].Price == first)
@@ -324,9 +363,11 @@ public static class SettingsFile
                     .Select(i => new JsonObject { ["item"] = s.Barter[i].Item, ["amount"] = s.Barter[i].Amount })]),
                 ["trader"] = s.Trader,
                 ["loyaltyLevel"] = s.LoyaltyLevel,
+                ["stock"] = s.Stock,
                 ["colour"] = s.Colour,
                 ["specialSlot"] = s.SpecialSlot,
                 ["secureContainer"] = s.SecureContainer,
+                ["weightless"] = s.Weightless,
             };
         }
 

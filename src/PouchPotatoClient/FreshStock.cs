@@ -8,9 +8,12 @@ using HarmonyLib;
 
 namespace PouchPotato.Client;
 
+// The game has its own kind.
+using Task = Il2CppSystem.Threading.Tasks.Task;
+
 /// <summary>
 /// The game keeps a trader's stock for about 20 seconds before it asks the server for it again. After a change to
-/// config.json, from F12, SIC or anywhere else, this makes it ask the next time the trader is opened.
+/// config.json, from F12, SIC or anywhere else, or after a pouch is bought, this makes it ask the next time the trader is opened.
 /// </summary>
 [HarmonyPatch(typeof(Trader))]
 internal static class FreshStock
@@ -21,6 +24,12 @@ internal static class FreshStock
     // When the game last asked for each trader's stock.
     private static readonly Dictionary<IntPtr, DateTime> LastAsked = new();
 
+    // When a pouch was last bought from each trader.
+    private static readonly Dictionary<IntPtr, DateTime> LastBought = new();
+
+    /// <summary>Remembers that a pouch was just bought from this trader.</summary>
+    public static void Bought(IntPtr trader) => LastBought[trader] = DateTime.UtcNow;
+
     /// <summary>Where config.json is. The time it was last saved is the time of the last change.</summary>
     public static string ConfigFile { get; set; }
 
@@ -29,7 +38,8 @@ internal static class FreshStock
 
     /// <summary>Whether this trader's stock could be from before the last change.</summary>
     public static bool IsOld(Trader trader) =>
-        LastAsked.TryGetValue(trader.Pointer, out var last) && IsOld(last, File.GetLastWriteTimeUtc(ConfigFile));
+        LastAsked.TryGetValue(trader.Pointer, out var last)
+        && (IsOld(last, File.GetLastWriteTimeUtc(ConfigFile)) || (LastBought.TryGetValue(trader.Pointer, out var bought) && IsOld(last, bought)));
 
     [HarmonyPrefix]
     [HarmonyPatch(nameof(Trader.RefreshAssortment))]
@@ -90,15 +100,19 @@ internal static class FreshOnOpening
 [HarmonyPatch(typeof(TraderDealScreen), nameof(TraderDealScreen.AssortmentUpdatedHandler))]
 internal static class FreshShelf
 {
-    // What each trader still had when new stock was asked for.
-    private static readonly Dictionary<IntPtr, string> OffersBefore = new();
+    // New stock is there well within this. The number of pouches in it may be all that changed, so it is always drawn again.
+    private static readonly TimeSpan Arrives = TimeSpan.FromSeconds(5);
+
+    // What each trader still had when new stock was asked for, and when that was.
+    private static readonly Dictionary<IntPtr, (string Offers, DateTime At)> Before = new();
 
     /// <summary>Remembers the pouches a trader had when new stock was asked for.</summary>
-    public static void Asked(IntPtr trader, string offers) => OffersBefore[trader] = offers;
+    public static void Asked(IntPtr trader, string offers) => Before[trader] = (offers, DateTime.UtcNow);
 
-    /// <summary>True once, when the stock that was asked for is there and has other pouches in it.</summary>
+    /// <summary>True if the stock that was asked for could be there now. If that takes long, true once it has other pouches in it.</summary>
     public static bool HasNew(IntPtr trader, string offers) =>
-        OffersBefore.TryGetValue(trader, out var before) && before != offers && OffersBefore.Remove(trader);
+        Before.TryGetValue(trader, out var before)
+        && (DateTime.UtcNow - before.At < Arrives || (before.Offers != offers && Before.Remove(trader)));
 
     /// <summary>The pouches a trader has. Each way to buy one has its own ID.</summary>
     public static string Offers(Trader trader)
@@ -125,6 +139,105 @@ internal static class FreshShelf
         catch (Exception)
         {
             // The shelf is right the next time the trader is opened.
+        }
+    }
+}
+
+/// <summary>
+/// Every texture of a pouch takes from the same stock, so buying one changes the others. The game only counts down the one
+/// that was bought. This makes it ask the trader for the rest.
+/// </summary>
+// Not the deal button's OnDealButtonClickAsync: the game's build merged that into OnDealButtonClick, so a patch on it never runs.
+[HarmonyPatch(typeof(Assortment), nameof(Assortment.Purchase))]
+internal static class FreshAfterBuying
+{
+    private static readonly TimeSpan LongEnough = TimeSpan.FromSeconds(10);
+
+    // The server needs a moment to take it off the other offers.
+    private static readonly TimeSpan ServerDelay = TimeSpan.FromMilliseconds(200);
+
+    private static readonly HashSet<string> PouchIds =
+        Looks.ByPouch.Values.SelectMany(looks => looks).Select(look => look.PouchId).ToHashSet();
+
+    private static Trader _trader;
+    private static Task _purchase;
+    private static DateTime _since;
+    private static bool _isDone;
+
+    [HarmonyPrefix]
+    private static void BeforeBuying(Assortment __instance, out bool __state)
+    {
+        try
+        {
+            __state = __instance.SelectedItem is { } item && PouchIds.Contains(item.StringTemplateId);
+        }
+        catch (Exception)
+        {
+            __state = false;
+        }
+    }
+
+    [HarmonyPostfix]
+    private static void AfterBuying(Assortment __instance, Task __result, bool __state)
+    {
+        try
+        {
+            if (__state && __instance._trader is { } trader)
+            {
+                FreshStock.Bought(trader.Pointer);
+                (_trader, _purchase, _since, _isDone) = (trader, __result, DateTime.UtcNow, false);
+            }
+        }
+        catch (Exception)
+        {
+            // The game asks again in its own time.
+        }
+    }
+
+    /// <summary>The trader to ask for new stock now, or null. Gives each purchase once, when it is done.</summary>
+    public static Trader Due()
+    {
+        if (_trader is null)
+        {
+            return null;
+        }
+
+        var now = DateTime.UtcNow;
+        if (!_isDone)
+        {
+            _isDone = _purchase is null || _purchase.IsCompleted;
+            _since = _isDone ? now : _since;
+        }
+
+        if (now - _since < (_isDone ? ServerDelay : LongEnough))
+        {
+            return null;
+        }
+
+        var trader = _trader;
+        (_trader, _purchase) = (null, null);
+        return trader;
+    }
+}
+
+/// <summary>Runs on every frame that a trader is open, so that the game is asked at a safe time.</summary>
+[HarmonyPatch(typeof(TraderDealScreen), nameof(TraderDealScreen.Update))]
+internal static class FreshWhenBought
+{
+    [HarmonyPostfix]
+    private static void EveryFrame()
+    {
+        try
+        {
+            if (FreshAfterBuying.Due() is { } trader)
+            {
+                FreshStock.Bought(trader.Pointer);
+                trader.RefreshAssortment(true, true);
+            }
+        }
+        catch (Exception)
+        {
+            // The game asks again in its own time.
         }
     }
 }
