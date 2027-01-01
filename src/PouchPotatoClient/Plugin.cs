@@ -20,7 +20,7 @@ using Timer = System.Threading.Timer;
 /// <summary>
 /// Puts the mod's settings on the F12 page. It edits config.json in the server mod's folder. The server watches that file, and SIC edits it too.
 /// </summary>
-[BepInPlugin(Guid, "Pouch Potato", "1.2.0-alpha.1")]
+[BepInPlugin(Guid, "Pouch Potato", "1.2.0-alpha.2")]
 [BepInDependency(F12MenuStyle.MenuGuid, BepInDependency.DependencyFlags.SoftDependency)] // Only so that it loads first.
 public sealed class Plugin : BasePlugin
 {
@@ -30,7 +30,7 @@ public sealed class Plugin : BasePlugin
     private sealed record Rows(
         ConfigEntry<bool> Enabled, ConfigEntry<bool> OnlyOne, ConfigEntry<string> Variation, ConfigEntry<int> Width, ConfigEntry<int> Height,
         ConfigEntry<int> Price, ConfigEntry<string> Trader, ConfigEntry<string> Colour,
-        ConfigEntry<bool> SpecialSlot, ConfigEntry<int> LoyaltyLevel,
+        ConfigEntry<bool> SpecialSlot, ConfigEntry<int> LoyaltyLevel, ConfigEntry<int> Stock,
         ConfigEntry<bool> SecureContainer,
         ConfigEntry<string> Payment, (ConfigEntry<string> Item, ConfigEntry<int> Amount)[] Barter)
     {
@@ -126,6 +126,15 @@ public sealed class Plugin : BasePlugin
             Log.LogWarning($"A trader may have to be opened twice to show a change: {e.Message}");
         }
 
+        try
+        {
+            RefreshAfterBuying();
+        }
+        catch (Exception e)
+        {
+            Log.LogWarning($"Other textures can look in stock for 20 seconds after one is sold out: {e.Message}");
+        }
+
         // config.json decides, so edits made by hand show up here too.
         ReadFile();
         SaveFromNowOn();
@@ -181,6 +190,14 @@ public sealed class Plugin : BasePlugin
     private static void RedrawShelves() => new Harmony(Guid).PatchAll(typeof(FreshShelf));
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void RefreshAfterBuying()
+    {
+        var harmony = new Harmony(Guid);
+        harmony.PatchAll(typeof(FreshAfterBuying));
+        harmony.PatchAll(typeof(FreshWhenBought));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static void StyleMenu(Action<string> problem) => F12MenuStyle.Enable(new Harmony($"{Guid}.f12"), problem);
 
     // Adds one pouch's settings to the page, with their text and how each of them is saved.
@@ -218,6 +235,9 @@ public sealed class Plugin : BasePlugin
             LoyaltyLevel: Config.Bind(section, "Loyalty level", d.LoyaltyLevel, Live(
                 "The level you need with that trader to buy them. Fence has 2, so 3 and 4 count as 2.", 450,
                 new AcceptableValueList<int>(Pouches.LoyaltyLevels))),
+            Stock: Config.Bind(section, "Stock", d.Stock, Live(
+                "How many the trader has until he restocks, all textures together. Roubles and barter items each have their own stock.", 425,
+                new AcceptableValueRange<int>(1, Pouches.MaxStock))),
             SpecialSlot: Config.Bind(section, "Fits in special slots", d.SpecialSlot, Restart(
                 "On: pouch is allowed and kept on death. Off: pouch is not allowed. Take it out first.", 400)),
             SecureContainer: Config.Bind(section, "Fits in secure container", d.SecureContainer, Restart(
@@ -254,6 +274,7 @@ public sealed class Plugin : BasePlugin
                 ? $"Trader wants {rows.Barter[line].Amount.Value} x {rows.Barter[line].Item.Value}" : "Not used"));
         LiveText.Set(rows.Trader, () => Notes.Trader(rows.Trader.Value));
         LiveText.Set(rows.LoyaltyLevel, () => Notes.LoyaltyLevel(rows.Trader.Value, rows.LoyaltyLevel.Value));
+        LiveText.Set(rows.Stock, () => Notes.Stock(rows.Trader.Value, rows.Stock.Value, rows.Payment.Value));
         LiveText.Set(rows.SpecialSlot, () => Notes.SpecialSlot(rows.SpecialSlot.Value),
             () => InUse()?.SpecialSlot == true && !rows.SpecialSlot.Value
                 ? "Take these pouches out of your special slots before you restart." : null);
@@ -274,6 +295,7 @@ public sealed class Plugin : BasePlugin
         Put(rows.Trader, s => s with { Trader = rows.Trader.Value });
         Put(rows.Colour, s => s with { Colour = rows.Colour.Value });
         Put(rows.LoyaltyLevel, s => s with { LoyaltyLevel = rows.LoyaltyLevel.Value });
+        Put(rows.Stock, s => s with { Stock = rows.Stock.Value });
         Put(rows.SecureContainer, s => s with { SecureContainer = rows.SecureContainer.Value });
         Put(rows.SpecialSlot, s => s with { SpecialSlot = rows.SpecialSlot.Value });
         Put(rows.Payment, s => s with { Payment = rows.Payment.Value });
@@ -329,6 +351,7 @@ public sealed class Plugin : BasePlugin
                 rows.SpecialSlot.Value = s.SpecialSlot;
                 rows.SecureContainer.Value = s.SecureContainer;
                 rows.LoyaltyLevel.Value = s.LoyaltyLevel;
+                rows.Stock.Value = s.Stock;
                 rows.Payment.Value = s.Payment;
                 for (var i = 0; i < rows.Barter.Length; i++)
                 {

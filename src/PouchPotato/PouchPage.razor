@@ -174,6 +174,12 @@
                         </select>
                     </div>
 
+                    <div class="pp-row">
+                        <label class="pp-label" for="@(id + "-stock")">Stock<span class="pp-note">@Notes.Stock(form.Trader, PouchForm.Number(form.Stock, Pouches.MaxStock), form.Payment)</span></label>
+                        <input id="@(id + "-stock")" type="number" min="1" max="@Pouches.MaxStock" class="@InputClass(form.Stock, Pouches.MaxStock)"
+                               value="@form.Stock" @oninput="e => Change(() => form.Stock = Text(e))" />
+                    </div>
+
                     <h3 class="pp-when pp-when-restart">Restart the game to see changes</h3>
 
                     <div class="pp-row">

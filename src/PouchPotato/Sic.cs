@@ -109,6 +109,7 @@ public sealed class SicPage
             section.Trader = s.Trader;
             section.Traders = [.. Pouches.Traders];
             section.LoyaltyLevel = s.LoyaltyLevel;
+            section.Stock = s.Stock;
             section.Colour = s.Colour;
             section.Colours = [.. Pouches.ColourNames];
             section.SpecialSlot = s.SpecialSlot;
@@ -159,7 +160,8 @@ public sealed class SicPage
                     Barter(2, s.BarterItem3, s.BarterAmount3),
                     Barter(3, s.BarterItem4, s.BarterAmount4),
                     Barter(4, s.BarterItem5, s.BarterAmount5),
-                ]));
+                ]),
+                Number("stock", s.Stock, now.Stock, Pouches.MaxStock));
 
             // Clearing the box is the same as typing None.
             BarterItem Barter(int slot, string? item, int? amount) => new(
@@ -266,6 +268,9 @@ public sealed class SicPouch
 
     [JsonPropertyName("loyaltyLevel")]
     public int? LoyaltyLevel { get; set; }
+
+    [JsonPropertyName("stock")]
+    public int? Stock { get; set; }
 
     [JsonPropertyName("fits in special slots (restart the game)")]
     public bool? SpecialSlot { get; set; }

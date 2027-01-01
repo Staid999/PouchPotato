@@ -16,7 +16,7 @@ namespace PouchPotato.Shared;
 public sealed record PouchSettings(
     bool Enabled, bool OnlyOneVariation, string Variation, int Width, int Height, int Price, string Trader, string Colour,
     bool SpecialSlot = true, int LoyaltyLevel = 1, bool SecureContainer = true,
-    string Payment = Payments.Roubles, BarterList? Barter = null)
+    string Payment = Payments.Roubles, BarterList? Barter = null, int Stock = 1)
 {
     public BarterList Barter { get; init; } = Barter ?? BarterList.Empty;
 
@@ -100,6 +100,9 @@ public static class Pouches
     public const int MaxWidth = 14;
     public const int MaxHeight = 20;
     public const int MaxPrice = 100_000_000;
+
+    /// <summary>The most that a trader can have of one type of pouch, all its textures together.</summary>
+    public const int MaxStock = 100;
 
     /// <summary>Every trader here has these, apart from Fence.</summary>
     public static readonly int[] LoyaltyLevels = [1, 2, 3, 4];
@@ -208,6 +211,12 @@ public static class Notes
         : Pouches.LevelAt(trader, level) < level ? "Fence has 2 levels, so this counts as level 2"
         : level == 1 ? "Needed to buy them" : "Needs 6 scav karma";
 
+    /// <param name="stock">Null while it isn't a number that can be used.</param>
+    public static string Stock(string trader, int? stock, string payment) =>
+        (stock is null ? "How many there are"
+            : payment == Payments.RoublesOrBarter ? $"{stock} for roubles and {stock} for barter"
+            : $"{stock} in total") + $" until {trader} restocks";
+
     public static string Payment(string payment) => payment switch
     {
         Payments.Barter => "Traders swap them for all of the barter items below",
@@ -229,9 +238,9 @@ public static class Notes
 public static class SettingsFile
 {
     // Goes up when defaults change, so that a config.json from before can follow them once.
-    // 2: the prices all became the same. 3: pouches fit in special slots. 4: the Scav Junk pouch is new.
+    // 2: the prices all became the same. 3: pouches fit in special slots. 4: the Scav Junk pouch is new. 5: stock is limited.
     private const string DefaultsKey = "defaultsVersion";
-    private const int DefaultsVersion = 4;
+    private const int DefaultsVersion = 5;
 
     // Default prices before version 2. A config.json without DefaultsKey was written with these.
     private static readonly Dictionary<string, int> FirstPrices = new()
@@ -298,7 +307,8 @@ public static class SettingsFile
                 Flag(json, pouch.Key, "secureContainer", d.SecureContainer, problem),
                 Choice(json, pouch.Key, json.ContainsKey("payment") ? "payment" : "soldFor", d.Payment, Payments.Names, problem,
                     name => name.Equals("Both", StringComparison.OrdinalIgnoreCase) ? Payments.RoublesOrBarter : name),
-                Barter(json, pouch.Key, problem));
+                Barter(json, pouch.Key, problem),
+                Number(json, pouch.Key, "stock", d.Stock, Pouches.MaxStock, problem));
 
             // Never changed by the player, so it follows the default.
             if (version < 2 && FirstPrices.TryGetValue(pouch.Key, out var first) && result[pouch.Key].Price == first)
@@ -346,6 +356,7 @@ public static class SettingsFile
                     .Select(i => new JsonObject { ["item"] = s.Barter[i].Item, ["amount"] = s.Barter[i].Amount })]),
                 ["trader"] = s.Trader,
                 ["loyaltyLevel"] = s.LoyaltyLevel,
+                ["stock"] = s.Stock,
                 ["colour"] = s.Colour,
                 ["specialSlot"] = s.SpecialSlot,
                 ["secureContainer"] = s.SecureContainer,

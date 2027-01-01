@@ -25,7 +25,7 @@ Everything can be changed in the game or in the launcher.
 | Snacks | Food and drink | Jaeger |
 | Scav Junk | Barter items, the same as the Lucky Scav Junk box | Fence |
 
-- 5 x 5 storage, 2,000,000 roubles, loyalty level 1. These are only the defaults
+- 5 x 5 storage, 2,000,000 roubles, loyalty level 1, 1 in stock. These are only the defaults
 - Fits in the secure container and in special slots, empty or full. Each pouch has a switch for both
 - While a pouch is allowed in the secure container, everything it can hold can also go straight in: ammo and ammo packs,
   magazines (loaded or not), attachments, grenades, armour plates, meds, food and drink, barter items
@@ -40,6 +40,8 @@ Press **F12** in the game, or open **SIC** in the launcher and pick Pouch Potato
 - Sell every texture, or only the one you pick
 - Sell for roubles, for up to five items of your choice (barter items, food and drinks), or for either
 - Price, trader and loyalty level
+- Stock, from 1 to 100, refilled when the trader restocks. All textures of a pouch share the same stock, with separate
+  stock for roubles and barter items
 - Width and height
 - Background colour
 - Whether it fits in special slots
@@ -90,6 +92,8 @@ You need the .NET 10 SDK, and an SPT 5.0.x install that has been started once.
 | File in `src` | What it does |
 | --- | --- |
 | `PouchPotato/PouchPotato.cs` | Server mod: creates and sells the pouches, applies changed settings while running |
+| `PouchPotato/Shelf.cs` | Puts the pouches on a trader's shelf |
+| `PouchPotato/FenceShelf.cs` | The same for Fence, with his own count of what was bought and when he restocks |
 | `PouchPotato/Looks.cs` | Every texture: item IDs, names, descriptions, bundles. **Never change an ID**, pouches in stashes are saved under it |
 | `PouchPotato/Shared/Settings.cs` | Defaults, limits and `config.json`. Used by both halves |
 | `PouchPotato/Shared/BarterGoods.cs` | The barter items to choose from, with their item IDs. Used by both halves |
@@ -99,7 +103,7 @@ You need the .NET 10 SDK, and an SPT 5.0.x install that has been started once.
 | `PouchPotato/Sic.cs` | The entry under Configs in SIC |
 | `PouchPotatoClient/Plugin.cs` | The F12 page |
 | `PouchPotatoClient/ClosedInSpecialSlots.cs` | Keeps a pouch closed in a special slot |
-| `PouchPotatoClient/FreshStock.cs` | Reloads a trader's stock after a setting changes, and shows it |
+| `PouchPotatoClient/FreshStock.cs` | Reloads a trader's stock after a setting changes or a pouch is bought, and shows it |
 | `PouchPotatoClient/F12MenuStyle.cs` | Makes the F12 page look and work like the one in SIC |
 | `PouchPotatoClient/F12BarterList.cs` | The list of barter items on the F12 page |
 | `PouchPotatoClient/F12Screenshot.cs` | The picture that the Screenshot button makes of the F12 page |

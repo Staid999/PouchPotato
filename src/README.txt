@@ -1,4 +1,4 @@
-Pouch Potato 1.2.0-alpha.1, for SPT 5.0.x
+Pouch Potato 1.2.0-alpha.2, for SPT 5.0.x
 
 A set of pouches in one mod, each with several textures to choose from:
 
@@ -13,7 +13,7 @@ A set of pouches in one mod, each with several textures to choose from:
   Scav Junk         barter items             5 x 5   2,000,000   Fence
 
 Sizes are width x height. Prices are in roubles. All are sold at loyalty level 1
-by default. Scav Junk holds the same things as the game's Lucky Scav Junk box: barter items,
+by default, with 1 in stock. Scav Junk holds the same things as the game's Lucky Scav Junk box: barter items,
 posters, documents and special equipment.
 Everything in the table can be changed in the game or in the launcher.
 
@@ -49,6 +49,7 @@ Each pouch has:
   Barter items        up to five different ones, each with an amount from 1 to 100
   Trader              Prapor, Therapist, Skier, Peacekeeper, Mechanic, Ragman, Jaeger or Fence
   Loyalty level       the level you need with that trader to buy them, 1 to 4
+  Stock               how many there are until the trader restocks, 1 to 100
   Background colour   Blue, Red, Orange, Olive, Green, Violet, Black or None (plain)
 
 The settings are also in SIC under Configs, Mods, Pouch Potato. That page has no drop-down
@@ -56,7 +57,8 @@ menus, so the choices are listed under each box and you type the one you want.
 
 WHEN CHANGES SHOW UP
 You never need to restart the server. The headings on each pouch say what to do instead.
-Reopen the trader: enabled, variation, payment, price, barter items, trader and loyalty level.
+Reopen the trader: enabled, variation, payment, price, barter items, trader,
+loyalty level and stock.
 Restart the game: special slots, secure container, size and background colour.
 On the Configs page, "Apply now" lasts until the server stops. "Save" keeps it.
 The F12 page reads the settings when the game starts, so changes made in SIC show there
@@ -65,8 +67,17 @@ the next time you start the game.
 Pouches you already own always keep working, even if you stop selling them.
 Empty your pouches before making them smaller.
 
+STOCK
+Each trader has 1 of each type of pouch by default, in whichever texture you like. All textures share the
+stock: buy one and every texture is out of stock until that trader restocks, when the time on his
+card runs out. Roubles and barter items each have their own stock, so with "Roubles or barter" you
+can buy one of each. Restarting the server or changing a setting doesn't refill it, but a
+higher stock adds the difference. Everyone who plays on the same server shares it.
+
 FENCE
-Fence changes his stock every few minutes. The pouches stay in it: the mod puts them back each time.
+He works like the other traders: his pouches stay on the shelf, and are restocked when the time on his
+card runs out. His other things still change every few minutes. You can sell pouches to
+him, but he doesn't sell those on.
 He has two loyalty levels, and level 2 needs 6 scav karma. Levels 3 and 4 count as level 2.
 The game never lists his offers on the flea market, so pouches he sells are not there.
 
@@ -118,6 +129,7 @@ Metal Plate, Metal Plate 02, Blue Metal Plate, Green Metal Rust, Rust Coarse 01,
 03, 04 and 05, Rusty Metal Grid, Rusty Metal Sheet, Rusted Shutter and Corrugated Iron 03.
 Also the Khronos Flight Helmet sample model (CC0).
 Fonts: Rye, Limelight, Kalam, Black Ops One, Lilita One, Archivo Black, Bowlby One, Russo One
-and Saira Stencil One (SIL Open Font License), Permanent Marker (Apache License 2.0).
+and Saira Stencil One (SIL Open Font License), Permanent Marker (Apache License 2.0) and
+DejaVu Sans (Bitstream Vera license).
 The emblems, badges and brands are made up. The warning signs are props for the game,
 not real safety signs.
