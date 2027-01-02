@@ -72,6 +72,9 @@ public sealed class SicPage
     [JsonPropertyName("scavJunk")]
     public SicPouch? Junk { get; set; }
 
+    [JsonPropertyName("specialItems")]
+    public SicSpecialPouch? Special { get; set; }
+
     private SicPouch? Section(string key) => key switch
     {
         "magazines" => Magazines ??= new SicPouch(),
@@ -82,6 +85,7 @@ public sealed class SicPage
         "meds" => Meds ??= new SicPouch(),
         "snacks" => Snacks ??= new SicPouch(),
         "junk" => Junk ??= new SicPouch(),
+        Pouches.Special => Special ??= new SicSpecialPouch(),
         _ => throw new InvalidOperationException($"No SIC section for {key}."),
     };
 
@@ -115,7 +119,7 @@ public sealed class SicPage
             section.SpecialSlot = s.SpecialSlot;
             section.SpecialSlotText =
             [
-                "On: pouch is allowed and kept on death",
+                "On: pouch is allowed, kept on death and marked SPEC",
                 "Off: pouch is not allowed",
                 "Before turning it off: take these pouches out of your special slots",
             ];
@@ -127,6 +131,10 @@ public sealed class SicPage
                 "Before turning it off: take these pouches out, and any loose items the original game restricts",
             ];
             section.Weightless = s.Weightless;
+            if (section is SicSpecialPouch special)
+            {
+                special.PouchesInside = s.PouchesInside;
+            }
         }
 
         return this;
@@ -163,7 +171,8 @@ public sealed class SicPage
                     Barter(4, s.BarterItem5, s.BarterAmount5),
                 ]),
                 Number("stock", s.Stock, now.Stock, Pouches.MaxStock),
-                s.Weightless ?? now.Weightless);
+                s.Weightless ?? now.Weightless,
+                (s as SicSpecialPouch)?.PouchesInside ?? now.PouchesInside);
 
             // Clearing the box is the same as typing None.
             BarterItem Barter(int slot, string? item, int? amount) => new(
@@ -206,7 +215,7 @@ public sealed class SicPage
     }
 }
 
-public sealed class SicPouch
+public class SicPouch
 {
     [JsonPropertyName("enabled")]
     public bool? Enabled { get; set; }
@@ -302,4 +311,11 @@ public sealed class SicPouch
     // SIC only opens a list by itself when it has 8 entries or fewer.
     [JsonPropertyName("backgroundColoursToChooseFrom")]
     public List<string> Colours { get; set; } = [];
+}
+
+/// <summary>The Special Items pouch has one more switch than the others.</summary>
+public sealed class SicSpecialPouch : SicPouch
+{
+    [JsonPropertyName("pouches fit inside (restart the game)")]
+    public bool? PouchesInside { get; set; }
 }

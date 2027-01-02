@@ -23,7 +23,7 @@ public record ModMetadata : IModMetadata, IModBlazorMetadata
     public string Name { get; init; } = "Pouch Potato";
     public string Author { get; init; } = "PouchPotato";
     public List<string>? Contributors { get; init; }
-    public SemanticVersioning.Version Version { get; init; } = new("1.2.0");
+    public SemanticVersioning.Version Version { get; init; } = new("1.3.0-alpha.1");
     public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.0");
     public List<string>? Incompatibilities { get; init; }
     public Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; }
@@ -54,6 +54,7 @@ public class PouchPotatoLate(PouchService pouches) : IOnLoad
     public Task OnLoadAsync(CancellationToken cancellationToken)
     {
         pouches.SetSpecialSlots();
+        pouches.SetSpecialItems();
         pouches.SetSecureContainers();
         return Task.CompletedTask;
     }
@@ -102,6 +103,9 @@ public class PouchService(
 
         // The same as the game's Lucky Scav Junk box.
         ["junk"] = new("Junk", null, ["5448eb774bdc2d0a728b4567"], [], "5b7c710788a4506dec015957"),
+
+        // SetSpecialItems fills this one in, from the special slots.
+        [Pouches.Special] = new("SIP", null, [], []),
     };
 
     private static readonly Dictionary<string, string> TraderIds = new()
@@ -184,13 +188,14 @@ public class PouchService(
                 _mine.Add(pouch.Key);
                 everything.AddRange(added);
                 SetColour(pouch, s.Colour);
-                SetWeightless(pouch, s.Weightless);
+                SetName(pouch, s);
                 Sell(pouch, s);
                 logger.Info($"[Pouch Potato] {Describe(pouch, s)}");
             }
 
             AllowInContainers(everything);
             SetSpecialSlots();
+            SetSpecialItems();
             KeepFromFence([.. everything.Select(look => (MongoId)look.PouchId)]);
         }
 
@@ -238,10 +243,7 @@ public class PouchService(
                     SetColour(pouch, now.Colour);
                 }
 
-                if (was.Weightless != now.Weightless)
-                {
-                    SetWeightless(pouch, now.Weightless);
-                }
+                SetName(pouch, now);
 
                 StopSelling(pouch, was.Trader);
                 Sell(pouch, now);
@@ -249,6 +251,7 @@ public class PouchService(
             }
 
             SetSpecialSlots();
+            SetSpecialItems();
             if (_secureRules.Count > 0 && Pouches.All.Any(p => before[p.Key].SecureContainer != settings[p.Key].SecureContainer))
             {
                 SetSecureContainers();
@@ -344,7 +347,7 @@ public class PouchService(
     private static string Describe(PouchType pouch, PouchSettings s) =>
         !s.Enabled ? $"{pouch.Title}: off. Not for sale, but any you already own keep working."
         : !s.IsSold ? $"{pouch.Title}: no barter item is picked, so it is not for sale yet. Any you already own keep working."
-        : $"{pouch.Title}: {(s.OnlyOneVariation ? $"only {s.Variation}" : $"{pouch.Variations.Length} variations")}, {s.Width}x{s.Height} ({s.Width * s.Height} slots), {Cost(s)} at {s.Trader} LL{Pouches.LevelAt(s.Trader, s.LoyaltyLevel)}, {s.Stock} in stock{(s.SpecialSlot ? ", fits in special slots" : "")}{(s.Weightless ? ", weightless contents" : "")}";
+        : $"{pouch.Title}: {(s.OnlyOneVariation ? $"only {s.Variation}" : $"{pouch.Variations.Length} variations")}, {s.Width}x{s.Height} ({s.Width * s.Height} slots), {Cost(s)} at {s.Trader} LL{Pouches.LevelAt(s.Trader, s.LoyaltyLevel)}, {s.Stock} in stock{(s.SpecialSlot ? ", fits in special slots" : "")}{(s.Weightless ? ", weightless contents" : "")}{(s.PouchesInside ? ", pouches fit inside" : "")}";
 
     // For the log, like "2000000 roubles each or 2 x Bolts".
     private static string Cost(PouchSettings s) => string.Join(" or ", new[]
@@ -435,12 +438,13 @@ public class PouchService(
                 (_settings[pouch.Key].SpecialSlot ? allowed : refused).UnionWith(Looks.ByPouch[pouch.Key].Select(l => (MongoId)l.PouchId));
             }
 
-            var filters = templates.Items.Values
-                .SelectMany(item => item.Properties?.Slots ?? [])
-                .Where(slot => slot.Name?.StartsWith("SpecialSlot", StringComparison.OrdinalIgnoreCase) == true)
-                .SelectMany(slot => slot.Properties?.Filters ?? []);
-            foreach (var filter in filters)
+            foreach (var filter in SpecialSlotFilters())
             {
+                if (filter.Filter is not { Count: > 0 })
+                {
+                    continue; // An empty list means anything, so it must stay empty.
+                }
+
                 // The server may be sending this list to a player, so it is replaced rather than edited.
                 var items = new HashSet<MongoId>(filter.Filter ?? []);
                 items.ExceptWith(refused);
@@ -449,6 +453,57 @@ public class PouchService(
             }
         }
     }
+
+    /// <summary>
+    /// Lets the Special Items pouch hold whatever the special slots take on this server. Nothing is listed here, so new
+    /// items from a game update or another mod go in by themselves. This mod's other pouches only do with the setting for it
+    /// on, and only the ones that fit in special slots themselves. Unique quest
+    /// items like The Eye, which the game keeps in special slots only, stay out.
+    /// </summary>
+    public void SetSpecialItems()
+    {
+        lock (_gate)
+        {
+            if (!_mine.Contains(Pouches.Special))
+            {
+                return;
+            }
+
+            var self = Looks.ByPouch[Pouches.Special].Select(l => (MongoId)l.PouchId).ToHashSet();
+            var allowed = new HashSet<MongoId>();
+            foreach (var filter in SpecialSlotFilters())
+            {
+                allowed.UnionWith(filter.Filter is { Count: > 0 } some ? some : [Anything]); // An empty list means that.
+            }
+
+            var excluded = templates.Items.Where(i => i.Value.Properties?.IsSpecialSlotOnly == true).Select(i => i.Key).ToHashSet();
+            foreach (var (key, looks) in Looks.ByPouch)
+            {
+                var goesIn = key != Pouches.Special && _settings[Pouches.Special].PouchesInside && _settings[key].SpecialSlot;
+                (goesIn ? allowed : excluded).UnionWith(looks.Select(l => (MongoId)l.PouchId));
+            }
+
+            allowed.ExceptWith(excluded);
+            if (allowed.Count == 0)
+            {
+                allowed.UnionWith(self); // An empty list would mean anything.
+            }
+
+            foreach (var id in self)
+            {
+                foreach (var grid in templates.Items.GetValueOrDefault(id)?.Properties?.Grids ?? [])
+                {
+                    // The server may be sending the old list to a player, so it is replaced rather than edited.
+                    grid.Properties!.Filters = new List<GridFilter> { new() { Filter = [.. allowed], ExcludedFilter = [.. excluded] } };
+                }
+            }
+        }
+    }
+
+    private IEnumerable<SlotFilter> SpecialSlotFilters() => templates.Items.Values
+        .SelectMany(item => item.Properties?.Slots ?? [])
+        .Where(slot => slot.Name?.StartsWith("SpecialSlot", StringComparison.OrdinalIgnoreCase) == true)
+        .SelectMany(slot => slot.Properties?.Filters ?? []);
 
     // Only cosmetic, so a problem here must not stop the mod.
     private void SetColour(PouchType pouch, string colour)
@@ -476,15 +531,15 @@ public class PouchService(
         }
     }
 
-    // The weight is added up in the game, where the other half of the mod looks for this name.
-    private void SetWeightless(PouchType pouch, bool on)
+    // The game adds up the weight and draws the SPEC label. The other half of the mod looks for this name there.
+    private void SetName(PouchType pouch, PouchSettings s)
     {
         var usual = templates.Items[Sicc].Properties?.Name;
         foreach (var look in Looks.ByPouch[pouch.Key])
         {
             if (templates.Items.TryGetValue(look.PouchId, out var item) && item.Properties is { } properties)
             {
-                properties.Name = on ? Pouches.WeightlessName : usual;
+                properties.Name = Pouches.MarkedName(s.Weightless, s.SpecialSlot) ?? usual;
             }
         }
     }
@@ -552,6 +607,7 @@ public class PouchService(
         var wanted = new HashSet<string>();
         var refused = new HashSet<string>();
         var exceptions = new HashSet<string>(); // Magazines are attachments, for one, but attachment pouches don't take them.
+        var pouchIds = Looks.ByPouch.Values.SelectMany(looks => looks).Select(look => look.PouchId).ToHashSet(); // Each has its own setting.
         foreach (var type in Pouches.All)
         {
             var isIn = _settings[type.Key].SecureContainer;
@@ -565,8 +621,12 @@ public class PouchService(
                 (isIn ? wanted : refused).Add(look.PouchId);
                 foreach (var filter in isIn ? FiltersOf(pouch) : [])
                 {
-                    wanted.UnionWith((filter.Filter ?? []).Select(id => id.ToString()));
-                    exceptions.UnionWith((filter.ExcludedFilter ?? []).Select(id => id.ToString()));
+                    // Another mod can let everything into special slots. That must not lift every ban here as well.
+                    wanted.UnionWith((filter.Filter ?? []).Select(id => id.ToString()).Where(id => id != Anything && !pouchIds.Contains(id)));
+                    if (type.Key != Pouches.Special) // What that one leaves out is only about its own contents.
+                    {
+                        exceptions.UnionWith((filter.ExcludedFilter ?? []).Select(id => id.ToString()));
+                    }
                 }
             }
 

@@ -16,7 +16,7 @@ internal static class WeightlessContents
     {
         try
         {
-            if (__instance.Template?.Name == Pouches.WeightlessName)
+            if (Pouches.IsWeightless(__instance.Template?.Name))
             {
                 __result = __instance.Weight;
             }

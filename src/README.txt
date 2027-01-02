@@ -1,4 +1,4 @@
-Pouch Potato 1.2.0, for SPT 5.0.x
+Pouch Potato 1.3.0-alpha.1, for SPT 5.0.x
 
 A set of pouches in one mod, each with several textures to choose from:
 
@@ -11,6 +11,7 @@ A set of pouches in one mod, each with several textures to choose from:
   Meds              medical items            5 x 5   2,000,000   Therapist
   Snacks            food and drink           5 x 5   2,000,000   Jaeger
   Scav Junk         barter items             5 x 5   2,000,000   Fence
+  Special Items     special items            5 x 5   2,000,000   Ref
 
 Sizes are width x height. Prices are in roubles. All are sold at loyalty level 1
 by default, with 1 in stock. Scav Junk holds the same things as the game's Lucky Scav Junk box:
@@ -41,9 +42,12 @@ Each pouch has:
   Enabled             off takes it off the trader and the flea market
   Only one variation  sell one texture instead of all of them (off by default)
   Variation           which texture that is
-  Special slots       lets it go in the special slots beside your pockets (on by default)
+  Special slots       lets it go in the special slots beside your pockets (off by default,
+                      on for Special Items)
   Secure container    lets it, and what it holds, go in secure containers (on by default)
   Weightless contents what is inside weighs nothing, only the pouch itself does (off by default)
+  Pouches fit inside  only on Special Items: lets the other pouches go in it, if they fit in
+                      special slots themselves (off by default)
   Width, Height       up to 14 wide and 20 tall
   Payment             Roubles, Barter items, or Roubles or barter (Roubles by default)
   Price               in roubles
@@ -60,7 +64,8 @@ WHEN CHANGES SHOW UP
 You never need to restart the server. The headings on each pouch say what to do instead.
 Reopen the trader: enabled, variation, payment, price, barter items, trader,
 loyalty level and stock.
-Restart the game: special slots, secure container, weightless contents, size and background colour.
+Restart the game: special slots, secure container, weightless contents, pouches inside, size and
+background colour.
 On the Configs page, "Apply now" lasts until the server stops. "Save" keeps it.
 The F12 page and SIC follow each other, so a change in one shows up in the other.
 
@@ -99,7 +104,7 @@ If a pouch is sold for barter items only, pick at least one. Until then it is no
 SECURE CONTAINER
 Every pouch fits in every secure container, empty or full. For that to work, the things a pouch
 holds can go straight in as well: ammo and ammo packs, magazines (loaded or not), attachments,
-grenades, armour plates, meds, food and drink, barter items.
+grenades, armour plates, meds, food and drink, barter items, special items.
 Each pouch has a switch for this. Off keeps that pouch out, and the original game restrictions
 apply to loose items again. Before you turn it off, take the pouch out of your secure container, and
 any loose items the original game restricts.
@@ -107,13 +112,23 @@ If another mod removes the secure container's filters (SVM and Not So Secure Con
 items go in whatever you pick here.
 
 SPECIAL SLOTS
-On by default. If you used an earlier build, it is turned on for you once, the first time the
-server starts. If you turn it off after that, it stays off.
+Off by default, except for Special Items. If you already had the mod, your own settings are kept.
+While it is on, the pouch says SPEC in the bottom left corner, like the MS2000 Marker.
 A pouch in a special slot, and everything in it, is kept when you die. It stays closed there:
 double-click it to open it. Take pouches out of your special slots before you turn this
 setting off or uninstall the mod.
 If you use Not So Secure Container, its deleteSpecialSlotContents setting has to stay false,
 or it empties the special slots when you die.
+
+SPECIAL ITEMS POUCH
+It holds any item that fits in your special slots: markers, flares, CMS, Surv12, compass, maps
+and so on. That includes every item that a game update or another mod adds to the special slots.
+If a mod like SVM lets everything into special slots, this pouch takes everything as well.
+Unique quest items that the game keeps in special slots only don't go in, like The Eye, the
+Sacred Amulet, the DSP transmitter and story keycards.
+Your other pouches from this mod only go in with "Pouches fit inside" on, and "Special slots" on
+for the pouch itself. Take them out before you turn either of those off. A Special Items pouch
+never fits in another one.
 
 The settings are kept in config.json in the server folder, which you can also edit by
 hand. If the server runs on another PC, use SIC: the F12 page can only change a server on
@@ -134,10 +149,12 @@ to Battlestate Games. Written with an AI assistant (Claude).
 Material scans, all CC0, from Poly Haven: Rough Linen, Brown Leather, Smooth Concrete Floor,
 Raw Plank Wall, Brown Planks 09, Plywood, Poly Wool Herringbone, Fabric Leather 01 and 02,
 Metal Plate, Metal Plate 02, Blue Metal Plate, Green Metal Rust, Rust Coarse 01, Rusty Metal
-03, 04 and 05, Rusty Metal Grid, Rusty Metal Sheet, Rusted Shutter and Corrugated Iron 03.
+03, 04 and 05, Rusty Metal Grid, Rusty Metal Sheet, Rusted Shutter, Corrugated Iron 03,
+Crepe Satin and Curly Teddy Natural.
 Also the Khronos Flight Helmet sample model (CC0).
 Fonts: Rye, Limelight, Kalam, Black Ops One, Lilita One, Archivo Black, Bowlby One, Russo One
-and Saira Stencil One (SIL Open Font License), Permanent Marker (Apache License 2.0) and
-DejaVu Sans (Bitstream Vera license).
+and Saira Stencil One (SIL Open Font License), Permanent Marker (Apache License 2.0), DejaVu
+Sans, Serif and Mono (Bitstream Vera license) and Liberation Sans Narrow (GPL 2 with font
+exception). No font files are included, only lettering in the textures.
 The emblems, badges and brands are made up. The warning signs are props for the game,
 not real safety signs.

@@ -15,8 +15,8 @@ namespace PouchPotato.Shared;
 /// <summary>What a player can change about one type of pouch.</summary>
 public sealed record PouchSettings(
     bool Enabled, bool OnlyOneVariation, string Variation, int Width, int Height, int Price, string Trader, string Colour,
-    bool SpecialSlot = true, int LoyaltyLevel = 1, bool SecureContainer = true,
-    string Payment = Payments.Roubles, BarterList? Barter = null, int Stock = 1, bool Weightless = false)
+    bool SpecialSlot = false, int LoyaltyLevel = 1, bool SecureContainer = true,
+    string Payment = Payments.Roubles, BarterList? Barter = null, int Stock = 1, bool Weightless = false, bool PouchesInside = false)
 {
     public BarterList Barter { get; init; } = Barter ?? BarterList.Empty;
 
@@ -104,8 +104,28 @@ public static class Pouches
     /// <summary>The most that a trader can have of one type of pouch, all its textures together.</summary>
     public const int MaxStock = 100;
 
-    /// <summary>The server gives this name to pouches with weightless contents, and the game looks for it. Players never see it.</summary>
-    public const string WeightlessName = "pouch_potato_weightless";
+    private const string Marked = "pouch_potato";
+    private const string Weightless = "_weightless";
+    private const string Spec = "_spec";
+
+    /// <summary>
+    /// The name that the server gives a pouch to tell the game about these two settings, or null if both are off. Players
+    /// never see it.
+    /// </summary>
+    public static string? MarkedName(bool weightless, bool specialSlot) =>
+        weightless || specialSlot ? Marked + (weightless ? Weightless : "") + (specialSlot ? Spec : "") : null;
+
+    /// <summary>Whether what is inside an item with this name weighs nothing.</summary>
+    public static bool IsWeightless(string? name) => Has(name, Weightless);
+
+    /// <summary>Whether an item with this name is a pouch that fits in special slots.</summary>
+    public static bool FitsSpecialSlots(string? name) => Has(name, Spec);
+
+    private static bool Has(string? name, string mark) =>
+        name?.StartsWith(Marked, StringComparison.Ordinal) == true && name.Contains(mark, StringComparison.Ordinal);
+
+    /// <summary>The pouch for what fits in special slots. The only one with the setting for pouches inside it.</summary>
+    public const string Special = "special";
 
     /// <summary>Every trader here has these, apart from Fence.</summary>
     public static readonly int[] LoyaltyLevels = [1, 2, 3, 4];
@@ -145,6 +165,9 @@ public static class Pouches
         new("junk", "Scav Junk", "barter items",
             ["Scav Works", "Trash Panda", "I Am Bush", "Graphics Card", "Video Cassette", "Pickled Junk"],
             new(true, false, "Scav Works", 5, 5, 2_000_000, Fence, "Olive")),
+        new(Special, "Special Items", "special items",
+            ["SPEC Orange", "RF Shielded", "Map Print", "Special Delivery", "Bad Compass", "Tin Foil"],
+            new(true, false, "SPEC Orange", 5, 5, 2_000_000, "Ref", "Orange", SpecialSlot: true)),
     ];
 
     public static readonly string[] Traders =
@@ -197,12 +220,22 @@ public static class Pouches
 /// <summary>The line under these settings, the same in SIC and on the F12 page.</summary>
 public static class Notes
 {
-    public static string SpecialSlot(bool on) => on ? "Pouch is allowed and kept on death" : "Pouch is not allowed";
+    public static string Holds(PouchType pouch) => $"Holds {pouch.Holds}" + (pouch.Key == Pouches.Special
+        ? ", but not unique quest items like The Eye" : "");
+
+    public static string SpecialSlot(bool on) => on ? "Pouch is allowed, kept on death and marked SPEC" : "Pouch is not allowed";
+
+    /// <summary>The Special Items pouch only takes pouches that fit in special slots, so they come out of both.</summary>
+    public static string TakeOutOfSpecialSlots(string pouch, bool pouchesInside, string when) =>
+        $"Take these pouches out of your special slots{(pouch != Pouches.Special && pouchesInside ? " and Special Items pouch" : "")} before you {when}.";
 
     public static string SecureContainer(bool on) =>
         on ? "Pouch and its contents are allowed" : "Pouch not allowed, original game restrictions apply";
 
     public static string Weightless(bool on) => on ? "What is inside weighs nothing" : "What is inside has its normal weight";
+
+    public static string PouchesInside(bool on) =>
+        on ? "Your other pouches that fit in special slots can go inside" : "Other pouches can't go inside";
 
     public static string Trader(string trader) => trader switch
     {
@@ -243,10 +276,10 @@ public static class Notes
 public static class SettingsFile
 {
     // Goes up when defaults change, so that a config.json from before can follow them once.
-    // 2: the prices all became the same. 3: pouches fit in special slots. 4: the Scav Junk pouch is new. 5: stock is limited.
-    // 6: weightless contents are new.
+    // 2: the prices all became the same. 3: pouches fitted in special slots, which is off again now. 4: the Scav Junk pouch is new. 5: stock is limited.
+    // 6: weightless contents are new. 7: the Special Items pouch is new.
     private const string DefaultsKey = "defaultsVersion";
-    private const int DefaultsVersion = 6;
+    private const int DefaultsVersion = 7;
 
     // Default prices before version 2. A config.json without DefaultsKey was written with these.
     private static readonly Dictionary<string, int> FirstPrices = new()
@@ -315,18 +348,13 @@ public static class SettingsFile
                     name => name.Equals("Both", StringComparison.OrdinalIgnoreCase) ? Payments.RoublesOrBarter : name),
                 Barter(json, pouch.Key, problem),
                 Number(json, pouch.Key, "stock", d.Stock, Pouches.MaxStock, problem),
-                Flag(json, pouch.Key, "weightless", d.Weightless, problem));
+                Flag(json, pouch.Key, "weightless", d.Weightless, problem),
+                pouch.Key == Pouches.Special && Flag(json, pouch.Key, "pouchesInside", d.PouchesInside, problem));
 
             // Never changed by the player, so it follows the default.
             if (version < 2 && FirstPrices.TryGetValue(pouch.Key, out var first) && result[pouch.Key].Price == first)
             {
                 result[pouch.Key] = result[pouch.Key] with { Price = d.Price };
-            }
-
-            // Off was the default. Turned on once; it stays off if the player turns it off after this.
-            if (version < 3)
-            {
-                result[pouch.Key] = result[pouch.Key] with { SpecialSlot = d.SpecialSlot };
             }
         }
 
@@ -369,6 +397,10 @@ public static class SettingsFile
                 ["secureContainer"] = s.SecureContainer,
                 ["weightless"] = s.Weightless,
             };
+            if (pouch.Key == Pouches.Special)
+            {
+                root[pouch.Key]!["pouchesInside"] = s.PouchesInside;
+            }
         }
 
         var temporary = file + ".tmp";

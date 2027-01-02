@@ -20,7 +20,7 @@ using Timer = System.Threading.Timer;
 /// <summary>
 /// Puts the mod's settings on the F12 page. It edits config.json in the server mod's folder. The server watches that file, and SIC edits it too.
 /// </summary>
-[BepInPlugin(Guid, "Pouch Potato", "1.2.0")]
+[BepInPlugin(Guid, "Pouch Potato", "1.3.0-alpha.1")]
 [BepInDependency(F12MenuStyle.MenuGuid, BepInDependency.DependencyFlags.SoftDependency)] // Only so that it loads first.
 public sealed class Plugin : BasePlugin
 {
@@ -31,7 +31,7 @@ public sealed class Plugin : BasePlugin
         ConfigEntry<bool> Enabled, ConfigEntry<bool> OnlyOne, ConfigEntry<string> Variation, ConfigEntry<int> Width, ConfigEntry<int> Height,
         ConfigEntry<int> Price, ConfigEntry<string> Trader, ConfigEntry<string> Colour,
         ConfigEntry<bool> SpecialSlot, ConfigEntry<int> LoyaltyLevel, ConfigEntry<int> Stock,
-        ConfigEntry<bool> SecureContainer, ConfigEntry<bool> Weightless,
+        ConfigEntry<bool> SecureContainer, ConfigEntry<bool> Weightless, ConfigEntry<bool> PouchesInside, // Null for all but one pouch.
         ConfigEntry<string> Payment, (ConfigEntry<string> Item, ConfigEntry<int> Amount)[] Barter)
     {
         public BarterList BarterNow => new(Barter.Select(b => new BarterItem(b.Item.Value, b.Amount.Value)));
@@ -77,6 +77,15 @@ public sealed class Plugin : BasePlugin
         catch (Exception e)
         {
             Log.LogWarning($"Weightless contents will not work: {e.Message}");
+        }
+
+        try
+        {
+            LabelPouches();
+        }
+        catch (Exception e)
+        {
+            Log.LogWarning($"Pouches that fit in special slots will not say SPEC in their corner: {e.Message}");
         }
 
         try
@@ -207,6 +216,9 @@ public sealed class Plugin : BasePlugin
     private static void MakeContentsWeightless() => new Harmony(Guid).PatchAll(typeof(WeightlessContents));
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void LabelPouches() => new Harmony(Guid).PatchAll(typeof(SpecLabel));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static void RefreshTradersAfterChanges(string file)
     {
         FreshStock.ConfigFile = file;
@@ -240,7 +252,7 @@ public sealed class Plugin : BasePlugin
 
         var rows = _rows[pouch.Key] = new Rows(
             Enabled: Config.Bind(section, "Enabled", d.Enabled, Live(
-                $"Sell pouches for {pouch.Holds}. Ones you own keep working when this is off.", 900)),
+                $"Sell this pouch. {Notes.Holds(pouch)}. Ones you own keep working when this is off.", 900)),
             OnlyOne: Config.Bind(section, "Only one variation", d.OnlyOneVariation, Live(
                 "Sell one texture instead of all of them. Pick it below.", 800)),
             Variation: Config.Bind(section, "Variation", d.Variation, Live(
@@ -268,11 +280,13 @@ public sealed class Plugin : BasePlugin
                 "How many the trader has until he restocks, all textures together. Roubles and barter items each have their own stock.", 425,
                 new AcceptableValueRange<int>(1, Pouches.MaxStock))),
             SpecialSlot: Config.Bind(section, "Fits in special slots", d.SpecialSlot, Restart(
-                "On: pouch is allowed and kept on death. Off: pouch is not allowed. Take it out first.", 400)),
+                "On: pouch is allowed, kept on death and marked SPEC. Off: pouch is not allowed. Take it out first.", 400)),
             SecureContainer: Config.Bind(section, "Fits in secure container", d.SecureContainer, Restart(
                 "On: pouch and its contents are allowed. Off: pouch not allowed, original game restrictions apply to loose items. Take out anything restricted first.", 350)),
             Weightless: Config.Bind(section, "Weightless contents", d.Weightless, Restart(
                 "On: what is inside weighs nothing. The pouch itself keeps its own weight.", 325)),
+            PouchesInside: pouch.Key != Pouches.Special ? null : Config.Bind(section, "Pouches fit inside", d.PouchesInside, Restart(
+                "On: your other pouches can go inside, if they fit in special slots. Off: they can't. Take them out first.", 312)),
             Width: Config.Bind(section, "Width", d.Width, Restart(
                 "Slots across. Empty your pouches before making them smaller.", 300,
                 new AcceptableValueRange<int>(1, Pouches.MaxWidth))),
@@ -284,7 +298,7 @@ public sealed class Plugin : BasePlugin
                 new AcceptableValueList<string>(Pouches.ColourNames))));
 
         // The descriptions above are for any F12 menu. This is what BetterBepInEx shows instead, like the page in SIC.
-        LiveText.SetCard(section, pouch.Title, $"Holds {pouch.Holds}",
+        LiveText.SetCard(section, pouch.Title, Notes.Holds(pouch),
             () => rows.Colour.Value == "None" ? "#6F747C" : Pouches.Swatch(rows.Colour.Value)); // Its real grey can't be seen on this page.
         PouchSettings InUse() => _inUse.GetValueOrDefault(pouch.Key);
         string Slots() => $"{rows.Width.Value * rows.Height.Value} in total";
@@ -308,11 +322,18 @@ public sealed class Plugin : BasePlugin
         LiveText.Set(rows.Stock, () => Notes.Stock(rows.Trader.Value, rows.Stock.Value, rows.Payment.Value));
         LiveText.Set(rows.SpecialSlot, () => Notes.SpecialSlot(rows.SpecialSlot.Value),
             () => InUse()?.SpecialSlot == true && !rows.SpecialSlot.Value
-                ? "Take these pouches out of your special slots before you restart." : null);
+                ? Notes.TakeOutOfSpecialSlots(pouch.Key, _inUse.GetValueOrDefault(Pouches.Special)?.PouchesInside == true, "restart") : null);
         LiveText.Set(rows.SecureContainer, () => Notes.SecureContainer(rows.SecureContainer.Value),
             () => InUse()?.SecureContainer == true && !rows.SecureContainer.Value
                 ? "Take these pouches out of your secure container before you restart, and any loose items the original game restricts." : null);
         LiveText.Set(rows.Weightless, () => Notes.Weightless(rows.Weightless.Value));
+        if (rows.PouchesInside is { } inside)
+        {
+            LiveText.Set(inside, () => Notes.PouchesInside(inside.Value),
+                () => InUse()?.PouchesInside == true && !inside.Value ? "Take your other pouches out of this one before you restart." : null);
+            Put(inside, s => s with { PouchesInside = inside.Value });
+        }
+
         LiveText.Set(rows.Width, () => $"Slots across, {Slots()}", () => rows.Width.Value < InUse()?.Width ? Smaller : null);
         LiveText.Set(rows.Height, () => $"Slots down, {Slots()}", () => rows.Height.Value < InUse()?.Height ? Smaller : null);
         LiveText.Set(rows.Colour, () => "The pouch's background square in your stash");
@@ -438,6 +459,11 @@ public sealed class Plugin : BasePlugin
                 rows.SpecialSlot.Value = s.SpecialSlot;
                 rows.SecureContainer.Value = s.SecureContainer;
                 rows.Weightless.Value = s.Weightless;
+                if (rows.PouchesInside is { } inside)
+                {
+                    inside.Value = s.PouchesInside;
+                }
+
                 rows.LoyaltyLevel.Value = s.LoyaltyLevel;
                 rows.Stock.Value = s.Stock;
                 rows.Payment.Value = s.Payment;

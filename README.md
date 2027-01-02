@@ -28,11 +28,16 @@ In the game, press F12 and pick Pouch Potato. This is how it looks with BetterBe
 | Meds | Medical items | Therapist |
 | Snacks | Food and drink | Jaeger |
 | Scav Junk | Barter items, the same as the Lucky Scav Junk box | Fence |
+| Special Items | Special items: MS2000 markers, flares, CMS, compass, maps and more | Ref |
 
 - 5 x 5 storage, 2,000,000 roubles, loyalty level 1, 1 in stock. These are only the defaults
-- Fits in the secure container and in special slots, empty or full. Each pouch has a switch for both
+- Fits in the secure container and in special slots, empty or full. Each pouch has a switch for both. Special slots are
+  off by default, except for the Special Items pouch
 - While a pouch is allowed in the secure container, everything it can hold can also go straight in: ammo and ammo packs,
-  magazines (loaded or not), attachments, grenades, armour plates, meds, food and drink, barter items
+  magazines (loaded or not), attachments, grenades, armour plates, meds, food and drink, barter items, special items
+- The Special Items pouch holds any item that fits in your special slots, including items that a game update or another
+  mod (SVM, for example) adds there
+- Unique quest items that the game keeps in special slots only, like The Eye and story keycards, don't go in that pouch
 - Sold by the trader for roubles, barter items or either, and listed on the flea market (not for Fence, the game never
   lists his offers there)
 
@@ -49,13 +54,15 @@ Press **F12** in the game, or open **SIC** in the launcher and pick Pouch Potato
   stock for roubles and barter items
 - Width and height
 - Background colour
-- Whether it fits in special slots
+- Whether it fits in special slots. If it does, it says SPEC in the bottom left corner
 - Whether it fits in the secure container
 - Weightless contents: what is inside weighs nothing, only the pouch itself does. Off by default
+- Pouches fit inside, only on the Special Items pouch: lets your other pouches go in it, if they fit in special slots
+  themselves. Off by default
 
-The server never needs a restart. Size, background colour, special slots, the secure container and weightless contents need a
-game restart. For everything else, reopen the trader. F12 and SIC show the same settings, so a change in one shows up in the
-other.
+The server never needs a restart. Size, background colour, special slots, the secure container, weightless contents and
+pouches inside need a game restart. For everything else, reopen the trader. F12 and SIC show the same settings, so a
+change in one shows up in the other.
 
 ## Requirements
 
@@ -114,6 +121,7 @@ You need the .NET 10 SDK, and an SPT 5.0.x install that has been started once.
 | `PouchPotatoClient/SettingsFollower.cs` | Updates the F12 page when a setting is changed in SIC while the game is running |
 | `PouchPotatoClient/ClosedInSpecialSlots.cs` | Keeps a pouch closed in a special slot |
 | `PouchPotatoClient/WeightlessContents.cs` | Leaves out the weight of what is inside, for pouches with that switch on |
+| `PouchPotatoClient/SpecLabel.cs` | Puts SPEC in the corner of pouches that fit in special slots |
 | `PouchPotatoClient/FreshStock.cs` | Reloads a trader's stock after a setting changes or a pouch is bought, and shows it |
 | `PouchPotatoClient/F12MenuStyle.cs` | Makes the F12 page look and work like the one in SIC |
 | `PouchPotatoClient/F12BarterList.cs` | The list of barter items on the F12 page |
